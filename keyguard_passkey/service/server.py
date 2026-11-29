@@ -101,7 +101,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(HTTPStatus.NO_CONTENT)
         found = type(self).page_source(route)
         if found is not None:
-            return self._serve_page(found)
+            return self._serve_page(found, route)
         if route == CONFIG_PATH:
             return self._guard(self._has_identity(), lambda: self._send_json(self.settings.public_config()))
         if route == STORE_PREFIX + "meta":
@@ -171,9 +171,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._fail(HTTPStatus.FORBIDDEN, "cross-site request")
         return handler()
 
-    def _serve_page(self, page: pages.Page) -> None:
+    def _serve_page(self, page: pages.Page, route: str) -> None:
         etag = page_etag(page.body)
-        headers = {**pages.SECURITY_HEADERS, "Cache-Control": "no-cache", "ETag": etag, "Vary": "Accept-Encoding"}
+        headers = {**pages.security_headers(route, self.settings.terminal_url), "Cache-Control": "no-cache", "ETag": etag, "Vary": "Accept-Encoding"}
         if self.headers.get("If-None-Match") == etag:
             return self._send(HTTPStatus.NOT_MODIFIED, content_type=page.content_type, extra=headers)
         if accepts_gzip(self.headers.get("Accept-Encoding", "")):

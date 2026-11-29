@@ -14,9 +14,12 @@ JAVASCRIPT: Final = "text/javascript; charset=utf-8"
 CSS: Final = "text/css; charset=utf-8"
 APPROVE_ROUTE: Final = "/approve"
 ENROLL_ROUTE: Final = "/enroll"
+FRAME_CHECK_ROUTE: Final = "/frame-check"
 ROUTES: Final = {
     APPROVE_ROUTE: ("approve.html", HTML),
     ENROLL_ROUTE: ("enroll.html", HTML),
+    FRAME_CHECK_ROUTE: ("frame-check.html", HTML),
+    "/frame-check.js": ("frame-check.js", JAVASCRIPT),
     "/approve.js": ("approve.js", JAVASCRIPT),
     "/enroll.js": ("enroll.js", JAVASCRIPT),
     "/page.js": ("page.js", JAVASCRIPT),
@@ -30,13 +33,22 @@ ROUTES: Final = {
     "/typage.js": ("typage.js", JAVASCRIPT),
     "/unlock.css": ("unlock.css", CSS),
 }
+NO_FRAMING: Final = "frame-ancestors 'none'"
 SECURITY_HEADERS: Final = {
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; "
-        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+        f"base-uri 'none'; form-action 'none'; {NO_FRAMING}"),
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
 }
+
+
+def security_headers(route: str, terminal_url: str) -> dict[str, str]:
+    """The headers of a page: only the frame check may sit in a frame, and only in the web terminal's."""
+    if route != FRAME_CHECK_ROUTE or not terminal_url:
+        return dict(SECURITY_HEADERS)
+    policy = SECURITY_HEADERS["Content-Security-Policy"].replace(NO_FRAMING, f"frame-ancestors {terminal_url}")
+    return {**SECURITY_HEADERS, "Content-Security-Policy": policy}
 
 
 @dataclass(frozen=True)

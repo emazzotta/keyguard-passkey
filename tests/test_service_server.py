@@ -510,6 +510,25 @@ def test_should_serve_pages_with_a_strict_content_security_policy(running, route
 
 
 @pytest.mark.spec("docs/service.md")
+def test_should_let_only_the_web_terminal_frame_only_the_frame_check(tmp_path):
+    terminal = "https://terminal.example.ts.net"
+    configured = Running(tmp_path, settings={"terminal_url": terminal})
+    try:
+        policies = [configured.call(route)[2]["Content-Security-Policy"] for route in ("/frame-check", "/approve")]
+        unconfigured = Running(tmp_path / "plain")
+        try:
+            plain = unconfigured.call("/frame-check")[2]["Content-Security-Policy"]
+        finally:
+            unconfigured.server.shutdown()
+    finally:
+        configured.server.shutdown()
+
+    assert f"frame-ancestors {terminal}" in policies[0] and "'none'" not in policies[0].split("frame-ancestors")[1]
+    assert "frame-ancestors 'none'" in policies[1]
+    assert "frame-ancestors 'none'" in plain
+
+
+@pytest.mark.spec("docs/service.md")
 def test_should_answer_304_when_the_browser_has_the_current_page(running):
     _, _, first = running.call("/typage.js")
 
