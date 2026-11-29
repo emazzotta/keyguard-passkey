@@ -52,6 +52,8 @@ const { store } = transport
 const lost = reportLost(transport)
 const pastePins = pastePinForm(transport)
 let current = null
+/** Cleared once a prompt starts or the request ends, so a tap made while the page waits for the focus starts no second one. */
+let autostart = AUTOSTART
 let pendingRecipients = null
 let setupHost = null
 let setupHosts = []
@@ -141,6 +143,7 @@ const DONE = {
 }
 
 const finish = (outcome, text, kind) => {
+  autostart = false
   $('approve').disabled = true
   return answerAndClose(transport, outcome, text, kind, ANSWERED_PANELS)
 }
@@ -173,6 +176,7 @@ const unlockAndRun = async (request) => {
 
 /** A started prompt the browser refuses without a tap, or the owner closes, leaves the button to tap. */
 const approve = async (request, started = 'tap') => {
+  autostart = false
   $('approve').disabled = true
   let ran
   try {
@@ -226,9 +230,9 @@ const showReview = async ({ request, note, status }) => {
   if (problem) return setStatus(problem, 'err')
   $('approve').disabled = false
   $('approve').focus()
-  if (!AUTOSTART) return
+  if (!autostart) return
   await untilFocused()
-  await approve(request, 'auto').catch(lost)
+  if (autostart) await approve(request, 'auto').catch(lost)
 }
 
 const showPinTarget = (host) => {

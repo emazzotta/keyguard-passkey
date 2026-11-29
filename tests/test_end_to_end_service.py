@@ -98,6 +98,19 @@ WRITE_PINS = """(pins) => {
   }
 }"""
 ROW_STATES = "(rows) => rows.map((row) => row.dataset.state)"
+UNFOCUSED_UNTIL_TOLD = """(() => {
+  if (!new URLSearchParams(location.search).has('test-unfocused')) return
+  window.focusGiven = false
+  window.passkeyReads = 0
+  document.hasFocus = () => window.focusGiven
+  const read = navigator.credentials.get.bind(navigator.credentials)
+  navigator.credentials.get = (options) => {
+    window.passkeyReads += 1
+    return read(options)
+  }
+})()"""
+GIVE_THE_FOCUS = "() => { window.focusGiven = true; window.dispatchEvent(new Event('focus')) }"
+LATE_PROMPT_GRACE_MS = 1_000
 
 pytestmark = pytest.mark.spec("docs/service.md")
 
@@ -291,6 +304,20 @@ def test_should_start_the_passkey_prompt_without_a_tap_when_the_link_asks_for_it
     page.goto(f"{asking.link}&autostart=1")
 
     assert asking.finish() == RELEASED
+
+
+def test_should_start_no_second_prompt_when_the_owner_tapped_while_the_page_waited_for_the_focus(page, service):
+    page.add_init_script(UNFOCUSED_UNTIL_TOLD)
+    asking = Asking(service, "get", "API_TOKEN")
+    page.goto(f"{asking.link}&autostart=1&test-unfocused=1")
+    page.wait_for_selector("#approve:enabled")
+
+    page.click("#approve")
+    released = asking.finish()
+    page.evaluate(GIVE_THE_FOCUS)
+    page.wait_for_timeout(LATE_PROMPT_GRACE_MS)
+
+    assert (released, page.evaluate("() => window.passkeyReads")) == (RELEASED, 1)
 
 
 def test_should_offer_nothing_to_approve_for_a_request_the_pinned_key_did_not_sign(page, service, tmp_path):
