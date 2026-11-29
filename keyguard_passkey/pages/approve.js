@@ -46,6 +46,8 @@ const COPY = {
 const ANSWERED_PANELS = ['review', 'trust', 'editkey']
 const AUTOSTART = new URLSearchParams(location.search).get('autostart') === '1'
 const TAP_TO_APPROVE = 'Tap the button to use your passkey.'
+/** How long a started prompt waits for the focus before it tries without, as a view that takes the focus only from a touch needs. */
+const FOCUS_WAIT_MS = 1_500
 
 const transport = openTransport()
 const { store } = transport
@@ -231,7 +233,7 @@ const showReview = async ({ request, note, status }) => {
   $('approve').disabled = false
   $('approve').focus()
   if (!autostart) return
-  await untilFocused()
+  await Promise.race([untilFocused(), new Promise((resolve) => setTimeout(resolve, FOCUS_WAIT_MS))])
   if (autostart) await approve(request, 'auto').catch(lost)
 }
 

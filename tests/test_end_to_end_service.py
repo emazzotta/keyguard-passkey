@@ -320,6 +320,14 @@ def test_should_start_no_second_prompt_when_the_owner_tapped_while_the_page_wait
     assert (released, page.evaluate("() => window.passkeyReads")) == (RELEASED, 1)
 
 
+def test_should_start_the_prompt_without_the_focus_once_the_page_waited_for_it_in_vain(page, service):
+    page.add_init_script(UNFOCUSED_UNTIL_TOLD)
+    asking = Asking(service, "get", "API_TOKEN")
+    page.goto(f"{asking.link}&autostart=1&test-unfocused=1")
+
+    assert asking.finish() == RELEASED
+
+
 def test_should_offer_nothing_to_approve_for_a_request_the_pinned_key_did_not_sign(page, service, tmp_path):
     forger, _ = ed25519_keypair(tmp_path)
     asking = Asking(service, "get", "API_TOKEN", signing_key=forger)
