@@ -51,6 +51,19 @@ export const retryAfterClick = async (request, click) => {
   }
 }
 
+/** Resolves once the page is in view and has the focus: Safari refuses a passkey prompt without a tap before that. */
+export const untilFocused = (doc = document, win = window) => new Promise((resolve) => {
+  const check = () => {
+    if (doc.visibilityState !== 'visible' || !doc.hasFocus()) return
+    win.removeEventListener('focus', check)
+    doc.removeEventListener('visibilitychange', check)
+    resolve()
+  }
+  win.addEventListener('focus', check)
+  doc.addEventListener('visibilitychange', check)
+  check()
+})
+
 export const onSubmit = (id, handler) => $(id).addEventListener('submit', (event) => {
   event.preventDefault()
   handler()

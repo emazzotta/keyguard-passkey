@@ -2,7 +2,7 @@ import { addressee, signOwnerMessage } from './owner-message.js'
 import * as core from './unlock-core.js'
 import {
   $, answerAndClose, authenticatorProblem, capitalized, chip, describe, isCancelled, onSubmit,
-  openTransport, passkeyRefused, reportLost, setStatus, STORAGE_BLOCKED, withinAuthenticatorTime,
+  openTransport, passkeyRefused, reportLost, setStatus, STORAGE_BLOCKED, untilFocused, withinAuthenticatorTime,
 } from './page.js'
 import { ALL_MACHINES } from './pin-paste.js'
 import { pastePinForm } from './pin-paste-form.js'
@@ -178,7 +178,7 @@ const approve = async (request, started = 'tap') => {
   try {
     ran = await withinAuthenticatorTime(unlockAndRun(request))
   } catch (error) {
-    if (started === 'auto' && isCancelled(error)) return retry(TAP_TO_APPROVE, '')
+    if (started === 'auto' && isCancelled(error)) return retry(`${TAP_TO_APPROVE} Reason given: ${describe(error)}`, '')
     return settleFailure(error)
   }
   await finish(ran.outcome, DONE[request.op](ran.outcome), 'ok')
@@ -226,7 +226,9 @@ const showReview = async ({ request, note, status }) => {
   if (problem) return setStatus(problem, 'err')
   $('approve').disabled = false
   $('approve').focus()
-  if (AUTOSTART) await approve(request, 'auto').catch(lost)
+  if (!AUTOSTART) return
+  await untilFocused()
+  await approve(request, 'auto').catch(lost)
 }
 
 const showPinTarget = (host) => {

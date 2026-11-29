@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from 'bun:test'
-import { passkeyRefused, retryAfterClick } from '../keyguard_passkey/pages/page.js'
+import { passkeyRefused, retryAfterClick, untilFocused } from '../keyguard_passkey/pages/page.js'
 
 const refusal = new DOMException('Origin is empty or not allowed.', 'NotAllowedError')
 const notFocused = new DOMException('The document is not focused.', 'NotAllowedError')
@@ -84,5 +84,49 @@ describe('retryAfterClick', () => {
 
     await expect(retryAfterClick(answers(broken), click)).rejects.toBe(broken)
     expect(click).not.toHaveBeenCalled()
+  })
+})
+
+describe('untilFocused', () => {
+  const page = (state) => {
+    const doc = new EventTarget()
+    Object.defineProperty(doc, 'visibilityState', { get: () => (state.visible ? 'visible' : 'hidden') })
+    doc.hasFocus = () => state.focused
+    return { doc, win: new EventTarget() }
+  }
+  const settled = (promise) => {
+    const seen = { done: false }
+    promise.then(() => { seen.done = true })
+    return seen
+  }
+  const turn = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  /** @useCase docs/service.md */
+  test('should resolve at once for a page in view with the focus', async () => {
+    const { doc, win } = page({ visible: true, focused: true })
+
+    const seen = settled(untilFocused(doc, win))
+    await turn()
+
+    expect(seen.done).toBe(true)
+  })
+
+  /** @useCase docs/service.md */
+  test('should wait while the page slides in, and resolve once it is in view and takes the focus', async () => {
+    const state = { visible: false, focused: false }
+    const { doc, win } = page(state)
+
+    const seen = settled(untilFocused(doc, win))
+    await turn()
+    const whileHidden = seen.done
+    state.visible = true
+    doc.dispatchEvent(new Event('visibilitychange'))
+    await turn()
+    const inViewWithoutFocus = seen.done
+    state.focused = true
+    win.dispatchEvent(new Event('focus'))
+    await turn()
+
+    expect([whileHidden, inViewWithoutFocus, seen.done]).toEqual([false, false, true])
   })
 })
