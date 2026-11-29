@@ -510,22 +510,15 @@ def test_should_serve_pages_with_a_strict_content_security_policy(running, route
 
 
 @pytest.mark.spec("docs/service.md")
-def test_should_let_only_the_web_terminal_frame_only_the_frame_check(tmp_path):
-    terminal = "https://terminal.example.ts.net"
-    configured = Running(tmp_path, settings={"terminal_url": terminal})
+def test_should_let_only_the_frame_check_sit_in_a_frame(tmp_path):
+    served = Running(tmp_path)
     try:
-        policies = [configured.call(route)[2]["Content-Security-Policy"] for route in ("/frame-check", "/approve")]
-        unconfigured = Running(tmp_path / "plain")
-        try:
-            plain = unconfigured.call("/frame-check")[2]["Content-Security-Policy"]
-        finally:
-            unconfigured.server.shutdown()
+        policies = [served.call(route)[2]["Content-Security-Policy"] for route in ("/frame-check", "/approve")]
     finally:
-        configured.server.shutdown()
+        served.server.shutdown()
 
-    assert f"frame-ancestors {terminal}" in policies[0] and "'none'" not in policies[0].split("frame-ancestors")[1]
+    assert policies[0].endswith("frame-ancestors https:")
     assert "frame-ancestors 'none'" in policies[1]
-    assert "frame-ancestors 'none'" in plain
 
 
 @pytest.mark.spec("docs/service.md")

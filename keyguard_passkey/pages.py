@@ -43,11 +43,11 @@ SECURITY_HEADERS: Final = {
 }
 
 
-def security_headers(route: str, terminal_url: str) -> dict[str, str]:
-    """The headers of a page: only the frame check may sit in a frame, and only in the web terminal's."""
-    if route != FRAME_CHECK_ROUTE or not terminal_url:
+def security_headers(route: str) -> dict[str, str]:
+    """The headers of a page: only the frame check, which unlocks nothing, may sit in a frame, of any web terminal."""
+    if route != FRAME_CHECK_ROUTE:
         return dict(SECURITY_HEADERS)
-    policy = SECURITY_HEADERS["Content-Security-Policy"].replace(NO_FRAMING, f"frame-ancestors {terminal_url}")
+    policy = SECURITY_HEADERS["Content-Security-Policy"].replace(NO_FRAMING, "frame-ancestors https:")
     return {**SECURITY_HEADERS, "Content-Security-Policy": policy}
 
 
