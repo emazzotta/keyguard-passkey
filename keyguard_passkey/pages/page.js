@@ -1,3 +1,4 @@
+import { shareFrameStorage } from './frame-storage.js'
 import { localTransport } from './transport-local.js'
 import { serviceTransport } from './transport-service.js'
 
@@ -76,7 +77,10 @@ export const answerAndClose = async (transport, outcome, text, kind, panels) => 
   $('refuse').hidden = true
   await transport.answer(outcome)
   for (const id of panels) $(id).hidden = true
-  if (inFrame()) return setStatus(text, kind)
+  if (inFrame()) {
+    shareFrameStorage()
+    return setStatus(text, kind)
+  }
   setStatus(`${text} You can close this tab.`, kind)
   setTimeout(() => window.close(), CLOSE_DELAY_MS)
 }

@@ -113,7 +113,28 @@ UNFOCUSED_UNTIL_TOLD = """(() => {
 })()"""
 GIVE_THE_FOCUS = "() => { window.focusGiven = true; window.dispatchEvent(new Event('focus')) }"
 LATE_PROMPT_GRACE_MS = 1_000
-TERMINALS = "http://localhost:*"
+TERMINALS = "http://127.0.0.1:*"
+OWN_VALUES = """() => Object.fromEntries(Object.keys(localStorage)
+  .filter((key) => key.startsWith('keyguard.')).map((key) => [key, localStorage.getItem(key)]))"""
+WRITE_VALUES = """(values) => {
+  for (const [key, value] of Object.entries(values)) {
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  }
+}"""
+TERMINAL_PAGE = """<iframe src="{link}" allow="publickey-credentials-get"></iframe>
+<script>
+  let kept = {items}
+  window.shared = []
+  addEventListener('message', (event) => {{
+    if (event.origin !== new URL('{link}').origin) return
+    if (event.data.type === 'keyguard-storage-request') event.source.postMessage({{ type: 'keyguard-storage', items: kept }}, event.origin)
+    if (event.data.type === 'keyguard-storage') {{
+      kept = event.data.items
+      window.shared.push(kept)
+    }}
+  }})
+</script>"""
 
 pytestmark = pytest.mark.spec("docs/service.md")
 
@@ -199,9 +220,13 @@ def served(store: Path, requesters: tuple[Requester, ...] = (Requester(REQUESTER
 
 
 @contextmanager
-def terminal_framing(link: str) -> Iterator[str]:
-    """A web terminal of its own origin whose page frames `link`, served for real: Chromium keeps a faked page off localhost."""
-    body = f'<iframe src="{link}" allow="publickey-credentials-get"></iframe>'.encode()
+def terminal_framing(link: str, values: dict[str, str]) -> Iterator[str]:
+    """
+    A web terminal on another site whose page frames `link` and keeps the frame's values, starting from `values`, as the
+    Keyguard sheet does. Served for real, since Chromium keeps a faked page off local addresses; the other site gives the
+    frame storage of its own, as WebKit does.
+    """
+    body = TERMINAL_PAGE.format(link=link, items=json.dumps(values)).encode()
 
     class FramingPage(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:
@@ -216,7 +241,7 @@ def terminal_framing(link: str) -> Iterator[str]:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FramingPage)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        yield f"http://localhost:{server.server_address[1]}/"
+        yield f"http://127.0.0.1:{server.server_address[1]}/"
     finally:
         server.shutdown()
         server.server_close()
@@ -355,9 +380,22 @@ def test_should_start_the_prompt_without_the_focus_once_the_page_waited_for_it_i
     assert asking.finish() == RELEASED
 
 
-def test_should_release_from_a_frame_of_a_named_terminal_and_leave_the_frame_open(page, service):
+@contextmanager
+def app_restarted(page: sync_api.Page, service: Service) -> Iterator[dict[str, str]]:
+    """Clears the pages' own values, as WebKit does for a frame once the app quits, and yields them; puts them back after."""
+    page.goto(f"{service.base}/config")
+    values = page.evaluate(OWN_VALUES)
+    page.evaluate(WRITE_VALUES, {key: None for key in values})
+    try:
+        yield values
+    finally:
+        page.goto(f"{service.base}/config")
+        page.evaluate(WRITE_VALUES, values)
+
+
+def test_should_release_from_a_frame_with_the_values_the_terminal_keeps_and_leave_the_frame_open(page, service):
     asking = Asking(service, "get", "API_TOKEN")
-    with terminal_framing(asking.link) as terminal:
+    with app_restarted(page, service) as values, terminal_framing(asking.link, values) as terminal:
         page.goto(terminal)
         frame = page.frame_locator("iframe")
         frame.locator("#approve:enabled").click()
@@ -369,6 +407,22 @@ def test_should_release_from_a_frame_of_a_named_terminal_and_leave_the_frame_ope
     assert released == RELEASED
     assert shown[:2] == ("framed", False)
     assert "close this tab" not in shown[2]
+
+
+def test_should_hand_the_terminal_a_key_pinned_in_its_frame(page, service):
+    asking = Asking(service, "get", "API_TOKEN")
+    with app_restarted(page, service) as values, terminal_framing(
+            asking.link, {key: value for key, value in values.items() if key != PIN_STORAGE_KEY}) as terminal:
+        page.goto(terminal)
+        frame = page.frame_locator("iframe")
+        frame.locator("#pubkey").fill(service.public_key)
+        frame.locator("#pin").click()
+        frame.locator("#approve:enabled").click()
+        released = asking.finish()
+        shared = page.evaluate("() => window.shared")
+
+    assert released == RELEASED
+    assert shared[0][PIN_STORAGE_KEY] == service.public_key
 
 
 def test_should_offer_nothing_to_approve_for_a_request_the_pinned_key_did_not_sign(page, service, tmp_path):

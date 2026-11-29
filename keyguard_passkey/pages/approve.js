@@ -1,3 +1,4 @@
+import { adoptFrameStorage, shareFrameStorage } from './frame-storage.js'
 import { addressee, signOwnerMessage } from './owner-message.js'
 import * as core from './unlock-core.js'
 import {
@@ -275,6 +276,7 @@ const showOver = ({ title, text, tone = 'err' }) => {
 }
 
 const start = async () => {
+  await adoptFrameStorage()
   const loaded = await transport.loadRequest()
   if (loaded.pinLink) {
     $('editkey').href = loaded.pinLink
@@ -292,6 +294,7 @@ $('refuse').addEventListener('click', () => finish({ refused: true }, 'Refused.'
 $('trust').addEventListener('click', () => {
   if (!pendingRecipients) return
   core.rememberRecipients(pendingRecipients)
+  shareFrameStorage()
   $('trust').hidden = true
   setStatus(`Trusted recipient set version ${pendingRecipients.version}. Approve again.`, 'ok')
   pendingRecipients = null
@@ -311,10 +314,12 @@ const pinOne = () => {
   } catch {
     return setStatus(STORAGE_BLOCKED, 'err')
   }
+  shareFrameStorage()
   if (next) return location.replace(next)
   setStatus(`Pinned. Requests from the ${transport.label(setupHost)} are now checked against this key.`, 'ok')
 }
 
 onSubmit('setup', () => (setupHost === ALL_MACHINES ? pastePins.pin() : pinOne()))
+addEventListener('pagehide', () => shareFrameStorage())
 
 start().catch((error) => setStatus(`Could not load the request: ${describe(error)}`, 'err'))

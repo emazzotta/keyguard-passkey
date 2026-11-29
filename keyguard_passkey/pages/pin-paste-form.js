@@ -1,3 +1,4 @@
+import { shareFrameStorage } from './frame-storage.js'
 import { $, setStatus, STORAGE_BLOCKED } from './page.js'
 import { keyHint, readPinPaste, toPin } from './pin-paste.js'
 
@@ -123,6 +124,7 @@ export const pastePinForm = (transport) => {
       } catch {
         return setStatus(STORAGE_BLOCKED, 'err')
       }
+      shareFrameStorage()
       const keyless = next ? keylessAsker() : null
       if (next && unpinned === 0 && !keyless) return location.replace(next)
       replacing.clear()

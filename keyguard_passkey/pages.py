@@ -27,6 +27,7 @@ ROUTES: Final = {
     "/owner-message.js": ("owner-message.js", JAVASCRIPT),
     "/pin-paste.js": ("pin-paste.js", JAVASCRIPT),
     "/pin-paste-form.js": ("pin-paste-form.js", JAVASCRIPT),
+    "/frame-storage.js": ("frame-storage.js", JAVASCRIPT),
     "/typage.js": ("typage.js", JAVASCRIPT),
     "/unlock.css": ("unlock.css", CSS),
 }
