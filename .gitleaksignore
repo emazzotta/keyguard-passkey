@@ -7,3 +7,5 @@
 fafdfb52c3f878f1dbd204d36978e1db00645d70:Tests/KeyguardCoreTests/LogicTests.swift:generic-api-key:54
 fafdfb52c3f878f1dbd204d36978e1db00645d70:Tests/KeyguardCoreTests/LogicTests.swift:generic-api-key:55
 7a79ba569f12a4e44bfe0aa04d78de4c5b70389c:Tests/KeyguardCoreTests/LogicTests.swift:generic-api-key:35
+# frame-storage.test.js: a made-up 32-byte base64 pin, no key of any machine (checked 2026-11-29)
+05497ab12fd7ac9f5cf4aea3142444e7a44ca25c:tests/frame-storage.test.js:generic-api-key:6
