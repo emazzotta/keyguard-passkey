@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from 'bun:test'
-import { passkeyRefused, retryAfterClick, untilFocused } from '../keyguard_passkey/pages/page.js'
+import { inFrame, passkeyRefused, retryAfterClick, untilFocused } from '../keyguard_passkey/pages/page.js'
 
 const refusal = new DOMException('Origin is empty or not allowed.', 'NotAllowedError')
 const notFocused = new DOMException('The document is not focused.', 'NotAllowedError')
@@ -128,5 +128,15 @@ describe('untilFocused', () => {
     await turn()
 
     expect([whileHidden, inViewWithoutFocus, seen.done]).toEqual([false, false, true])
+  })
+})
+
+describe('inFrame', () => {
+  /** @useCase docs/service.md */
+  test('should tell a page in a frame from a page on its own', () => {
+    const own = {}
+    own.top = own
+
+    expect([inFrame(own), inFrame({ top: {} })]).toEqual([false, true])
   })
 })

@@ -173,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _serve_page(self, page: pages.Page, route: str) -> None:
         etag = page_etag(page.body)
-        headers = {**pages.security_headers(route), "Cache-Control": "no-cache", "ETag": etag, "Vary": "Accept-Encoding"}
+        headers = {**pages.security_headers(route, self.settings.frame_ancestors), "Cache-Control": "no-cache", "ETag": etag, "Vary": "Accept-Encoding"}
         if self.headers.get("If-None-Match") == etag:
             return self._send(HTTPStatus.NOT_MODIFIED, content_type=page.content_type, extra=headers)
         if accepts_gzip(self.headers.get("Accept-Encoding", "")):

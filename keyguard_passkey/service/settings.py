@@ -50,6 +50,7 @@ class Settings:
     telegram_chat: str = ""
     heartbeat_url: str = ""
     terminal_url: str = ""
+    frame_ancestors: tuple[str, ...] = ()
     public_url: str = ""
     spoken_answer_url: str = ""
     spoken_answer_token: str = ""
@@ -100,6 +101,11 @@ def parse_origin(text: str, name: str) -> str:
     return origin
 
 
+def parse_origins(text: str, name: str) -> tuple[str, ...]:
+    """Space-separated https origins, each as `parse_origin` reads it."""
+    return tuple(parse_origin(each, name) for each in text.split())
+
+
 def parse_service_url(text: str, name: str) -> str:
     """An `http(s)://host[:port][/path]` URL in the cluster or the tailnet, or nothing."""
     if text and not SERVICE_URL_SAFE.fullmatch(text):
@@ -126,6 +132,7 @@ def settings_from_env(env: Mapping[str, str], store: Path) -> Settings:
         telegram_chat=_setting(env, "TELEGRAM_CHAT_ID"),
         heartbeat_url=_setting(env, "HEARTBEAT_URL"),
         terminal_url=parse_origin(_setting(env, "TERMINAL_URL"), "TERMINAL_URL"),
+        frame_ancestors=parse_origins(_setting(env, "FRAME_ANCESTORS"), "FRAME_ANCESTORS"),
         public_url=parse_origin(_setting(env, "PUBLIC_URL"), "PUBLIC_URL"),
         spoken_answer_url=parse_service_url(_setting(env, "SPOKEN_ANSWER_URL"), "SPOKEN_ANSWER_URL"),
         spoken_answer_token=env.get(SPOKEN_ANSWER_TOKEN_VARIABLE, "").strip(),

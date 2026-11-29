@@ -1,7 +1,7 @@
 import { addressee, signOwnerMessage } from './owner-message.js'
 import * as core from './unlock-core.js'
 import {
-  $, answerAndClose, authenticatorProblem, capitalized, chip, describe, isCancelled, onSubmit,
+  $, answerAndClose, authenticatorProblem, capitalized, chip, describe, inFrame, isCancelled, onSubmit,
   openTransport, passkeyRefused, reportLost, setStatus, STORAGE_BLOCKED, untilFocused, withinAuthenticatorTime,
 } from './page.js'
 import { ALL_MACHINES } from './pin-paste.js'
@@ -49,6 +49,7 @@ const TAP_TO_APPROVE = 'Tap the button to use your passkey.'
 /** How long a started prompt waits for the focus before it tries without, as a view that takes the focus only from a touch needs. */
 const FOCUS_WAIT_MS = 1_500
 
+document.documentElement.classList.toggle('framed', inFrame())
 const transport = openTransport()
 const { store } = transport
 const lost = reportLost(transport)

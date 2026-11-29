@@ -14,12 +14,9 @@ JAVASCRIPT: Final = "text/javascript; charset=utf-8"
 CSS: Final = "text/css; charset=utf-8"
 APPROVE_ROUTE: Final = "/approve"
 ENROLL_ROUTE: Final = "/enroll"
-FRAME_CHECK_ROUTE: Final = "/frame-check"
 ROUTES: Final = {
     APPROVE_ROUTE: ("approve.html", HTML),
     ENROLL_ROUTE: ("enroll.html", HTML),
-    FRAME_CHECK_ROUTE: ("frame-check.html", HTML),
-    "/frame-check.js": ("frame-check.js", JAVASCRIPT),
     "/approve.js": ("approve.js", JAVASCRIPT),
     "/enroll.js": ("enroll.js", JAVASCRIPT),
     "/page.js": ("page.js", JAVASCRIPT),
@@ -43,11 +40,11 @@ SECURITY_HEADERS: Final = {
 }
 
 
-def security_headers(route: str) -> dict[str, str]:
-    """The headers of a page: only the frame check, which unlocks nothing, may sit in a frame, of any web terminal."""
-    if route != FRAME_CHECK_ROUTE:
+def security_headers(route: str, frame_ancestors: tuple[str, ...]) -> dict[str, str]:
+    """The headers of a page: only the approve page may sit in a frame, and only in one of the named web terminals."""
+    if route != APPROVE_ROUTE or not frame_ancestors:
         return dict(SECURITY_HEADERS)
-    policy = SECURITY_HEADERS["Content-Security-Policy"].replace(NO_FRAMING, "frame-ancestors https:")
+    policy = SECURITY_HEADERS["Content-Security-Policy"].replace(NO_FRAMING, f"frame-ancestors {' '.join(frame_ancestors)}")
     return {**SECURITY_HEADERS, "Content-Security-Policy": policy}
 
 

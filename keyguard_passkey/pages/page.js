@@ -69,10 +69,14 @@ export const onSubmit = (id, handler) => $(id).addEventListener('submit', (event
   handler()
 })
 
+/** Whether the page sits in a frame, as in the web terminal's Keyguard sheet, which ends on the box's outcome by itself. */
+export const inFrame = (win = window) => win.top !== win
+
 export const answerAndClose = async (transport, outcome, text, kind, panels) => {
   $('refuse').hidden = true
   await transport.answer(outcome)
   for (const id of panels) $(id).hidden = true
+  if (inFrame()) return setStatus(text, kind)
   setStatus(`${text} You can close this tab.`, kind)
   setTimeout(() => window.close(), CLOSE_DELAY_MS)
 }

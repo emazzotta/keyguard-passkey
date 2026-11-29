@@ -44,6 +44,7 @@ def test_should_read_every_setting_from_its_variable():
         "KEYGUARD_PASSKEY_TELEGRAM_CHAT_ID": "42",
         "KEYGUARD_PASSKEY_HEARTBEAT_URL": "https://monitor.example/push",
         "KEYGUARD_PASSKEY_TERMINAL_URL": "https://terminal.example.ts.net:8443/",
+        "KEYGUARD_PASSKEY_FRAME_ANCESTORS": " https://terminal.example  https://mac.example.ts.net:8121/ ",
         "KEYGUARD_PASSKEY_PUBLIC_URL": "https://unlock.example.ts.net/",
         "KEYGUARD_PASSKEY_SPOKEN_ANSWER_URL": "http://telegram-bot.telegram-bot:8080/spoken-answer",
         SPOKEN_ANSWER_TOKEN_VARIABLE: " spoken ",
@@ -54,7 +55,8 @@ def test_should_read_every_setting_from_its_variable():
         allowed_logins=frozenset({"me@example.com"}), request_token="token", request_rate_limit=5,
         requesters=(Requester("devbox", "dev box"), Requester("mac", "Mac")), token_label="dev box",
         identity_label="Mac", telegram_token="bot", telegram_chat="42", heartbeat_url="https://monitor.example/push",
-        terminal_url="https://terminal.example.ts.net:8443", public_url="https://unlock.example.ts.net",
+        terminal_url="https://terminal.example.ts.net:8443",
+        frame_ancestors=("https://terminal.example", "https://mac.example.ts.net:8121"), public_url="https://unlock.example.ts.net",
         spoken_answer_url="http://telegram-bot.telegram-bot:8080/spoken-answer", spoken_answer_token="spoken")
 
 
@@ -135,7 +137,7 @@ def test_should_refuse_an_address_that_is_not_a_bare_https_origin(text):
 
 
 @pytest.mark.spec("docs/service.md")
-@pytest.mark.parametrize("name", ["TERMINAL_URL", "PUBLIC_URL"])
+@pytest.mark.parametrize("name", ["TERMINAL_URL", "PUBLIC_URL", "FRAME_ANCESTORS"])
 def test_should_refuse_a_malformed_origin_setting_by_its_name(name):
     with pytest.raises(SettingsError, match=f"KEYGUARD_PASSKEY_{name}"):
         settings_from_env({f"KEYGUARD_PASSKEY_{name}": "http://insecure.example"}, STORE)

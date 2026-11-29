@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import http.server
 import json
 import os
 import re
@@ -13,6 +14,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from http import HTTPStatus
 from pathlib import Path
 
 import pytest
@@ -111,6 +113,7 @@ UNFOCUSED_UNTIL_TOLD = """(() => {
 })()"""
 GIVE_THE_FOCUS = "() => { window.focusGiven = true; window.dispatchEvent(new Event('focus')) }"
 LATE_PROMPT_GRACE_MS = 1_000
+TERMINALS = "http://localhost:*"
 
 pytestmark = pytest.mark.spec("docs/service.md")
 
@@ -186,10 +189,34 @@ def requester_keys(folder: Path) -> tuple[Path, str, Path]:
 @contextmanager
 def served(store: Path, requesters: tuple[Requester, ...] = (Requester(REQUESTER, "dev box"),)) -> Iterator[str]:
     server = build_server(Settings(store=store, bind="127.0.0.1", port=0, request_token=REQUEST_TOKEN,
-                                   requesters=requesters))
+                                   requesters=requesters, frame_ancestors=(TERMINALS,)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield f"http://localhost:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@contextmanager
+def terminal_framing(link: str) -> Iterator[str]:
+    """A web terminal of its own origin whose page frames `link`, served for real: Chromium keeps a faked page off localhost."""
+    body = f'<iframe src="{link}" allow="publickey-credentials-get"></iframe>'.encode()
+
+    class FramingPage(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FramingPage)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://localhost:{server.server_address[1]}/"
     finally:
         server.shutdown()
         server.server_close()
@@ -326,6 +353,22 @@ def test_should_start_the_prompt_without_the_focus_once_the_page_waited_for_it_i
     page.goto(f"{asking.link}&autostart=1&test-unfocused=1")
 
     assert asking.finish() == RELEASED
+
+
+def test_should_release_from_a_frame_of_a_named_terminal_and_leave_the_frame_open(page, service):
+    asking = Asking(service, "get", "API_TOKEN")
+    with terminal_framing(asking.link) as terminal:
+        page.goto(terminal)
+        frame = page.frame_locator("iframe")
+        frame.locator("#approve:enabled").click()
+        released = asking.finish()
+        frame.locator("#status.ok").wait_for()
+        shown = (frame.locator("html").get_attribute("class"), frame.locator(".intro").is_visible(),
+                 frame.locator("#status").inner_text())
+
+    assert released == RELEASED
+    assert shown[:2] == ("framed", False)
+    assert "close this tab" not in shown[2]
 
 
 def test_should_offer_nothing_to_approve_for_a_request_the_pinned_key_did_not_sign(page, service, tmp_path):

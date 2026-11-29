@@ -510,15 +510,20 @@ def test_should_serve_pages_with_a_strict_content_security_policy(running, route
 
 
 @pytest.mark.spec("docs/service.md")
-def test_should_let_only_the_frame_check_sit_in_a_frame(tmp_path):
-    served = Running(tmp_path)
+def test_should_let_only_the_named_terminals_frame_only_the_approve_page(tmp_path):
+    terminals = ("https://terminal.example", "https://mac.example.ts.net:8121")
+    configured = Running(tmp_path, settings={"frame_ancestors": terminals})
+    plain = Running(tmp_path / "plain")
     try:
-        policies = [served.call(route)[2]["Content-Security-Policy"] for route in ("/frame-check", "/approve")]
+        policies = [configured.call(route)[2]["Content-Security-Policy"] for route in ("/approve?id=abc", "/enroll")]
+        unconfigured = plain.call("/approve")[2]["Content-Security-Policy"]
     finally:
-        served.server.shutdown()
+        configured.server.shutdown()
+        plain.server.shutdown()
 
-    assert policies[0].endswith("frame-ancestors https:")
+    assert policies[0].endswith("frame-ancestors https://terminal.example https://mac.example.ts.net:8121")
     assert "frame-ancestors 'none'" in policies[1]
+    assert "frame-ancestors 'none'" in unconfigured
 
 
 @pytest.mark.spec("docs/service.md")
