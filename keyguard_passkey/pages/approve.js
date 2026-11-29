@@ -44,6 +44,8 @@ const COPY = {
   },
 }
 const ANSWERED_PANELS = ['review', 'trust', 'editkey']
+const AUTOSTART = new URLSearchParams(location.search).get('autostart') === '1'
+const TAP_TO_APPROVE = 'Tap the button to use your passkey.'
 
 const transport = openTransport()
 const { store } = transport
@@ -143,9 +145,9 @@ const finish = (outcome, text, kind) => {
   return answerAndClose(transport, outcome, text, kind, ANSWERED_PANELS)
 }
 
-const retry = (text) => {
+const retry = (text, kind = 'err') => {
   $('approve').disabled = false
-  setStatus(text, 'err')
+  setStatus(text, kind)
 }
 
 const settleFailure = (error) => {
@@ -169,12 +171,14 @@ const unlockAndRun = async (request) => {
   return { meta, outcome: await FLOWS[request.op](request, await unlockRemote(meta)) }
 }
 
-const approve = async (request) => {
+/** A started prompt the browser refuses without a tap, or the owner closes, leaves the button to tap. */
+const approve = async (request, started = 'tap') => {
   $('approve').disabled = true
   let ran
   try {
     ran = await withinAuthenticatorTime(unlockAndRun(request))
   } catch (error) {
+    if (started === 'auto' && isCancelled(error)) return retry(TAP_TO_APPROVE, '')
     return settleFailure(error)
   }
   await finish(ran.outcome, DONE[request.op](ran.outcome), 'ok')
@@ -222,6 +226,7 @@ const showReview = async ({ request, note, status }) => {
   if (problem) return setStatus(problem, 'err')
   $('approve').disabled = false
   $('approve').focus()
+  if (AUTOSTART) await approve(request, 'auto').catch(lost)
 }
 
 const showPinTarget = (host) => {

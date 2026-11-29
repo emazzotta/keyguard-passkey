@@ -286,6 +286,13 @@ def test_should_remove_a_secret(page, service):
     assert approved(page, Asking(service, "get", "SHORT_LIVED")) == (4, "")
 
 
+def test_should_start_the_passkey_prompt_without_a_tap_when_the_link_asks_for_it(page, service):
+    asking = Asking(service, "get", "API_TOKEN")
+    page.goto(f"{asking.link}&autostart=1")
+
+    assert asking.finish() == RELEASED
+
+
 def test_should_offer_nothing_to_approve_for_a_request_the_pinned_key_did_not_sign(page, service, tmp_path):
     forger, _ = ed25519_keypair(tmp_path)
     asking = Asking(service, "get", "API_TOKEN", signing_key=forger)
