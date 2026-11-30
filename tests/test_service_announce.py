@@ -208,7 +208,7 @@ def test_should_write_the_wait_notice_with_its_mark_first_and_the_approve_link(q
 
     assert message.splitlines() == [
         f"{LOCK_MARK} Waiting for your approval: dev box asks to read DB_PASSWORD and API_TOKEN.", "",
-        f'<a href="{PUBLIC_URL}/approve?id={request_id}">Approve in Safari</a>', "",
+        f'<a href="{PUBLIC_URL}/approve?id={request_id}">Approve in browser</a>', "",
         "box-1", "[session 4a015f0f (Plan the migration)]"]
 
 
