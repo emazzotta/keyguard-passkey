@@ -2,8 +2,9 @@
 
 A ping is headed `Claude on <origin>`, the label of how the caller authenticated: the request token or the identity
 header. A keyguard notice has no heading and opens with its mark. A message with a session ends with the marker that
-the Telegram bot reads from a quoted message. An `answer` carries a whole reply, in up to three messages, with a link to
-the session in the web terminal when one is set, and goes on to the spoken answer relay once Telegram took a message.
+the Telegram bot reads from a quoted message. Each ping ends with a link to the session in the web terminal when one is
+set. An `answer` carries a whole reply, in up to three messages, and goes on to the spoken answer relay once Telegram
+took a message.
 """
 from __future__ import annotations
 
@@ -63,7 +64,9 @@ class NoticeKind(Enum):
 POSTED_KINDS: Final = (NoticeKind.FINISHED, NoticeKind.PROMPT, NoticeKind.ANSWER, NoticeKind.KEYGUARD_FAILED)
 NOTICE_KINDS: Final = {kind.value: kind for kind in POSTED_KINDS}
 HEADLESS_KINDS: Final = frozenset({NoticeKind.KEYGUARD_WAIT, NoticeKind.KEYGUARD_FAILED})
-LINK_LABELS: Final = {NoticeKind.ANSWER: "Open the session in Safari", NoticeKind.KEYGUARD_WAIT: "Approve in Safari"}
+SESSION_LINK_LABEL: Final = "Open the session in Safari"
+SESSION_LINK_KINDS: Final = frozenset({NoticeKind.FINISHED, NoticeKind.PROMPT, NoticeKind.ANSWER})
+LINK_LABELS: Final = {**dict.fromkeys(SESSION_LINK_KINDS, SESSION_LINK_LABEL), NoticeKind.KEYGUARD_WAIT: "Approve in Safari"}
 NOTICE_MARKS: Final = {NoticeKind.FINISHED: "\U0001f4ac", NoticeKind.PROMPT: "\u23f3", NoticeKind.ANSWER: "\U0001f4ac",
                       NoticeKind.KEYGUARD_WAIT: "\U0001f510", NoticeKind.KEYGUARD_FAILED: "\u274c\U0001f510"}
 
@@ -228,7 +231,7 @@ def answer_messages(notice: ClaudeNotice) -> list[str]:
 
 
 def with_session_link(notice: ClaudeNotice, terminal_url: str) -> ClaudeNotice:
-    if notice.kind is not NoticeKind.ANSWER or not terminal_url:
+    if notice.kind not in SESSION_LINK_KINDS or not terminal_url:
         return notice
     return replace(notice, link=f"{terminal_url}{CHAT_PATH}{notice.session}")
 

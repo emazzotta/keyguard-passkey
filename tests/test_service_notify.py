@@ -509,11 +509,23 @@ def test_should_link_the_last_message_of_an_answer_to_its_session_in_the_web_ter
 
 
 @pytest.mark.spec("docs/service.md")
-@pytest.mark.parametrize(("kind", "terminal"), [("answer", ""), ("finished", TERMINAL), ("prompt", TERMINAL)])
-def test_should_add_no_link_without_a_web_terminal_address_or_to_another_kind(kind, terminal):
+@pytest.mark.parametrize("kind", ["finished", "prompt"])
+def test_should_link_a_ping_above_its_footer_to_its_session_in_the_web_terminal(kind):
+    linked = with_session_link(parse_notice(notice(kind=kind), ORIGIN), TERMINAL)
+
+    message = notice_message(linked)
+
+    anchor = f'<a href="{TERMINAL}/chat/{SESSION}">Open the session in Safari</a>'
+    assert message.splitlines()[-5:-2] == ["", anchor, ""]
+    assert message.splitlines()[-1] == "[session 4a015f0f]"
+
+
+@pytest.mark.spec("docs/service.md")
+@pytest.mark.parametrize("kind", ["answer", "finished", "prompt"])
+def test_should_add_no_link_without_a_web_terminal_address(kind):
     parsed = parse_notice(notice(kind=kind), ORIGIN)
 
-    assert with_session_link(parsed, terminal).link is None
+    assert with_session_link(parsed, "").link is None
 
 
 @pytest.mark.spec("docs/service.md")

@@ -735,7 +735,7 @@ def test_should_ignore_a_link_in_the_body_of_a_notice(notified):
     served.status("/notify", "POST", BEARER, notice_body(kind="answer", link="https://evil.example/x"))
     served.status("/notify", "POST", BEARER, notice_body(kind="finished", link="https://evil.example/x"))
 
-    assert [notice.link for notice in notifier.notices] == [f"{TERMINAL_URL}/chat/{SESSION}", None]
+    assert [notice.link for notice in notifier.notices] == [f"{TERMINAL_URL}/chat/{SESSION}"] * 2
 
 
 @pytest.mark.spec("docs/service.md")
