@@ -64,7 +64,7 @@ class NoticeKind(Enum):
 POSTED_KINDS: Final = (NoticeKind.FINISHED, NoticeKind.PROMPT, NoticeKind.ANSWER, NoticeKind.KEYGUARD_FAILED)
 NOTICE_KINDS: Final = {kind.value: kind for kind in POSTED_KINDS}
 HEADLESS_KINDS: Final = frozenset({NoticeKind.KEYGUARD_WAIT, NoticeKind.KEYGUARD_FAILED})
-SESSION_LINK_LABEL: Final = "Open the session in Safari"
+SESSION_LINK_LABEL: Final = "Open in browser"
 SESSION_LINK_KINDS: Final = frozenset({NoticeKind.FINISHED, NoticeKind.PROMPT, NoticeKind.ANSWER})
 LINK_LABELS: Final = {**dict.fromkeys(SESSION_LINK_KINDS, SESSION_LINK_LABEL), NoticeKind.KEYGUARD_WAIT: "Approve in Safari"}
 NOTICE_MARKS: Final = {NoticeKind.FINISHED: "\U0001f4ac", NoticeKind.PROMPT: "\u23f3", NoticeKind.ANSWER: "\U0001f4ac",

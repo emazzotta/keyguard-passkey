@@ -455,7 +455,7 @@ def test_should_end_an_answer_that_is_one_unit_over_three_messages_with_the_note
 
     assert CUT_NOTE not in first and CUT_NOTE not in second
     assert third.splitlines()[-6:] == [
-        CUT_NOTE, "", f'<a href="{link}">Open the session in Safari</a>', "",
+        CUT_NOTE, "", f'<a href="{link}">Open in browser</a>', "",
         f"devbox-7f7d78d989-tgd9t \u00b7 <code>{SESSION}</code>", "[session 4a015f0f (Plan)]"]
     assert all(shown_units(message) <= MESSAGE_LIMIT for message in (first, second, third))
 
@@ -503,7 +503,7 @@ def test_should_link_the_last_message_of_an_answer_to_its_session_in_the_web_ter
 
     first, last = notice_messages(linked)
 
-    anchor = f'<a href="{TERMINAL}/chat/{SESSION}">Open the session in Safari</a>'
+    anchor = f'<a href="{TERMINAL}/chat/{SESSION}">Open in browser</a>'
     assert anchor not in first
     assert last.splitlines()[-4:-2] == [anchor, ""]
 
@@ -515,7 +515,7 @@ def test_should_link_a_ping_above_its_footer_to_its_session_in_the_web_terminal(
 
     message = notice_message(linked)
 
-    anchor = f'<a href="{TERMINAL}/chat/{SESSION}">Open the session in Safari</a>'
+    anchor = f'<a href="{TERMINAL}/chat/{SESSION}">Open in browser</a>'
     assert message.splitlines()[-5:-2] == ["", anchor, ""]
     assert message.splitlines()[-1] == "[session 4a015f0f]"
 

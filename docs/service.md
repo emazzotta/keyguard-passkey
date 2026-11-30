@@ -175,7 +175,7 @@ Claude on dev box
 
 ⏳ Waiting for your OK to push 2 commits.
 
-Open the session in Safari
+Open in browser
 
 devbox-7f7d78d989-tgd9t · 4a015f0f-199b-4270-9c06-fecc5d85b976
 [session 4a015f0f (Telegram alert layout)]
@@ -183,7 +183,7 @@ devbox-7f7d78d989-tgd9t · 4a015f0f-199b-4270-9c06-fecc5d85b976
 
 - The heading is bold. It names the caller from how it authenticated (`KEYGUARD_PASSKEY_TOKEN_LABEL` or `KEYGUARD_PASSKEY_IDENTITY_LABEL`), not from the body, and stops at 60 characters.
 - The text opens with ⏳ for a prompt and 💬 for a finished reply. It loses control and format characters and stops at 300 characters.
-- When `KEYGUARD_PASSKEY_TERMINAL_URL` is set, the link `Open the session in Safari` to `<origin>/chat/<session>` sits above the footer, as on an `answer` (see Answers). Without a setting, a ping has no link.
+- When `KEYGUARD_PASSKEY_TERMINAL_URL` is set, the link `Open in browser` to `<origin>/chat/<session>` sits above the footer, as on an `answer` (see Answers). Without a setting, a ping has no link.
 - The line above the marker holds the container, when the body names it, and the session as code, which a tap copies.
 - The last line is the marker: `[session `, the first 8 characters of the session, then ` (`, the title and `)]`, or only `]` when the body names no title. The title loses control and format characters like the text and stops at 60 characters. The Telegram bot reads the marker from the message that a reply quotes, so a reply to any ping goes to its session; it takes the 8 characters and ignores the title (its BR-016). A notice without a session has no marker, and its title stays in the line above.
 
@@ -195,7 +195,7 @@ devbox-7f7d78d989-tgd9t · 4a015f0f-199b-4270-9c06-fecc5d85b976
 - It keeps the line breaks, with one blank line at most between two paragraphs, and escapes `<`, `>` and `&`.
 - It replaces each string that looks like a Telegram bot token with `[redacted]`. This is the pattern of the bot's `src/token_scrubber.py`: the two copies must change together. The service scans only the first 12800 characters, which is more than three messages show, since the pattern is slow on a very long run of digits.
 - It splits the text at a blank line, a line break or a space in the last quarter of a message, else in the middle of a line, into at most 3 messages of at most 4096 characters, as Telegram counts them after it parses the HTML. Each message has the heading, a counter such as `(2/3)` after the mark, the footer and the marker, so a reply to any of them continues the session.
-- The last message has the link `Open the session in Safari`, above the footer, as any ping has it. The service builds the link from `KEYGUARD_PASSKEY_TERMINAL_URL` and the session. A `link` field in the body is ignored. Telegram's own browser cannot use a passkey, hence Safari.
+- The last message has the link `Open in browser`, above the footer, as any ping has it. The service builds the link from `KEYGUARD_PASSKEY_TERMINAL_URL` and the session. A `link` field in the body is ignored. The label names no browser, since the phone opens the link in its own.
 - The messages go one after the other from one background thread. A message that Telegram refuses is logged as `telegram: message 2 of 3 not sent (HTTP 429)`, without its text, and the next one is still sent.
 
 A wrong `presence` or `seen` never costs the answer. The service uses neither: it passes both on to [Spoken Answers](#spoken-answers).
@@ -209,7 +209,7 @@ Claude on dev box
 
 … (cut, full answer in the session)
 
-Open the session in Safari
+Open in browser
 
 devbox-7f7d78d989-tgd9t · 4a015f0f-199b-4270-9c06-fecc5d85b976
 [session 4a015f0f (Telegram alert layout)]
