@@ -2,8 +2,9 @@ import { adoptFrameStorage, shareFrameStorage } from './frame-storage.js'
 import { addressee, signOwnerMessage } from './owner-message.js'
 import * as core from './unlock-core.js'
 import {
-  $, answerAndClose, authenticatorProblem, capitalized, chip, describe, inFrame, isCancelled, onSubmit,
-  openTransport, passkeyRefused, reportLost, setStatus, STORAGE_BLOCKED, untilFocused, withinAuthenticatorTime,
+  $, answerAndClose, authenticatorProblem, capitalized, chip, closeAfter, describe, ENDED_CLOSE_DELAY_MS, inFrame,
+  isCancelled, onSubmit, openTransport, passkeyRefused, reportLost, setStatus, STORAGE_BLOCKED, untilFocused,
+  withinAuthenticatorTime,
 } from './page.js'
 import { ALL_MACHINES } from './pin-paste.js'
 import { pastePinForm } from './pin-paste-form.js'
@@ -270,9 +271,10 @@ const showSetup = ({ hosts, host }) => {
   $('setup').hidden = false
 }
 
-const showOver = ({ title, text, tone = 'err' }) => {
+const showOver = ({ title, text, tone = 'err', ended = false }) => {
   if (title) $('title').textContent = title
   setStatus(text, tone)
+  if (ended) closeAfter(ENDED_CLOSE_DELAY_MS)
 }
 
 const start = async () => {

@@ -16,7 +16,7 @@ export const localTransport = (token) => {
       try {
         return { kind: 'review', request: await store.fetchJson('/request') }
       } catch (error) {
-        return { kind: 'over', title: 'This approval is over', text: `Run the command again to get a new address (${error?.message ?? error}).` }
+        return { kind: 'over', title: 'This approval is over', text: `Run the command again to get a new address (${error?.message ?? error}).`, ended: true }
       }
     },
     storedEnrolment: () => ({ name: DEVICE, passkey: null }),

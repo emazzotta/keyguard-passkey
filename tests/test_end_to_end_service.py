@@ -46,6 +46,8 @@ RAW_KEY_BYTES = 32
 SESSION = "0f5e2a1c"
 PIN_STORAGE_KEY = f"keyguard.{REQUESTER}_pubkey"
 HOUR_SECONDS = 3600
+ENDED_CLOSE_SECONDS = 4  # ENDED_CLOSE_DELAY_MS in pages/page.js
+CLOSE_SLACK_SECONDS = 0.5
 RELEASED = (0, "API_TOKEN=abc 123\n")
 OPEN_REMOTE = """async (passphrase) => {
   const { age } = await import('/typage.js')
@@ -463,6 +465,20 @@ def test_should_offer_nothing_to_approve_for_a_request_signed_too_long_ago(page,
 
     assert page.is_visible("#approve") is False
     assert "may be a replay" in page.inner_text("#status")
+
+
+def test_should_close_the_tab_of_a_request_that_is_gone_once_its_reason_could_be_read(page, service):
+    page.goto(f"{service.base}/approve?pin={REQUESTER}")
+    with page.expect_popup() as opened:
+        page.evaluate("url => { window.open(url) }", f"{service.base}/approve?id=no-such-request")
+    popup = opened.value
+    popup.wait_for_selector("#status.err")
+    shown = time.monotonic()
+
+    with popup.expect_event("close", timeout=PAGE_TIMEOUT_MS):
+        pass
+
+    assert time.monotonic() - shown >= ENDED_CLOSE_SECONDS - CLOSE_SLACK_SECONDS
 
 
 def from_b64url(text: str) -> bytes:

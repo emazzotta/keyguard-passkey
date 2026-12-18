@@ -3,6 +3,8 @@ import { localTransport } from './transport-local.js'
 import { serviceTransport } from './transport-service.js'
 
 export const CLOSE_DELAY_MS = 1_000
+/** A request that ended without an answer from here leaves the tab a little longer, so its reason can be read. */
+export const ENDED_CLOSE_DELAY_MS = 4_000
 const AUTHENTICATOR_TIMEOUT_MS = 120_000
 const NO_AUTHENTICATOR = 'This browser reports no authenticator: set up Windows Hello or Touch ID, or use a browser ' +
   'that can reach a phone.'
@@ -73,6 +75,11 @@ export const onSubmit = (id, handler) => $(id).addEventListener('submit', (event
 /** Whether the page sits in a frame, as in the web terminal's Keyguard sheet, which ends on the box's outcome by itself. */
 export const inFrame = (win = window) => win.top !== win
 
+/** Closes a tab of its own after the delay; a frame stays, since the terminal's sheet ends by itself. */
+export const closeAfter = (delayMs, win = window) => {
+  if (!inFrame(win)) setTimeout(() => win.close(), delayMs)
+}
+
 export const answerAndClose = async (transport, outcome, text, kind, panels) => {
   $('refuse').hidden = true
   await transport.answer(outcome)
@@ -82,11 +89,13 @@ export const answerAndClose = async (transport, outcome, text, kind, panels) => 
     return setStatus(text, kind)
   }
   setStatus(`${text} You can close this tab.`, kind)
-  setTimeout(() => window.close(), CLOSE_DELAY_MS)
+  closeAfter(CLOSE_DELAY_MS)
 }
 
-export const reportLost = (transport) => (error) =>
+export const reportLost = (transport) => (error) => {
   setStatus(`${capitalized(transport.asker())} did not get the answer (${describe(error)}).`, 'err')
+  closeAfter(ENDED_CLOSE_DELAY_MS)
+}
 
 export const withinAuthenticatorTime = (work) => {
   let timer

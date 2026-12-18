@@ -70,7 +70,7 @@ export const serviceTransport = (params, now = () => Date.now() / 1000) => {
   }
 
   const review = async (record) => {
-    if (record.answered) return over('This request is already answered. Nothing is left to approve here.', { tone: 'ok' })
+    if (record.answered) return over('This request is already answered. Nothing is left to approve here.', { tone: 'ok', ended: true })
     const verdict = await core.checkSignature(record, requesters, readPin)
     if (verdict === 'unknown-host') return over(`No key can be pinned for the host "${record.host}". Not approving.`)
     if (verdict === 'unpinned') {
@@ -101,7 +101,7 @@ export const serviceTransport = (params, now = () => Date.now() / 1000) => {
       requesters = (await store.fetchJson('/config')).requesters
       if (!requestId || params.has('pin')) return setup(params.get('pin'))
       const response = await fetch(requestPath('request'))
-      if (!response.ok) return over(`Request not found (${response.status}). It may have expired.`)
+      if (!response.ok) return over(`Request not found (${response.status}). It may have expired.`, { ended: true })
       return review(await response.json())
     },
     askingHost: () => askingHost,

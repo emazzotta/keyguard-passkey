@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from 'bun:test'
-import { inFrame, passkeyRefused, retryAfterClick, untilFocused } from '../keyguard_passkey/pages/page.js'
+import { closeAfter, inFrame, passkeyRefused, retryAfterClick, untilFocused } from '../keyguard_passkey/pages/page.js'
 
 const refusal = new DOMException('Origin is empty or not allowed.', 'NotAllowedError')
 const notFocused = new DOMException('The document is not focused.', 'NotAllowedError')
@@ -138,5 +138,31 @@ describe('inFrame', () => {
     own.top = own
 
     expect([inFrame(own), inFrame({ top: {} })]).toEqual([false, true])
+  })
+})
+
+describe('closeAfter', () => {
+  const CLOSE_TEST_DELAY_MS = 5
+
+  /** @useCase docs/service.md */
+  test('should close a tab of its own once the delay has passed', async () => {
+    const own = { close: mock() }
+    own.top = own
+
+    closeAfter(CLOSE_TEST_DELAY_MS, own)
+    const before = own.close.mock.calls.length
+    await Bun.sleep(CLOSE_TEST_DELAY_MS * 4)
+
+    expect([before, own.close.mock.calls.length]).toEqual([0, 1])
+  })
+
+  /** @useCase docs/service.md */
+  test('should leave a page in a frame open', async () => {
+    const framed = { top: {}, close: mock() }
+
+    closeAfter(CLOSE_TEST_DELAY_MS, framed)
+    await Bun.sleep(CLOSE_TEST_DELAY_MS * 4)
+
+    expect(framed.close).not.toHaveBeenCalled()
   })
 })
