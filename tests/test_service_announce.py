@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import itertools
+from collections.abc import Callable
+from enum import Enum, auto
+
 import pytest
 
 from keyguard_passkey.service.announce import KeyguardAnnouncer
@@ -12,12 +16,45 @@ FAILED_MARK = "\u274c\U0001f510"
 LOCK_MARK = "\U0001f510"
 
 
-class RecordingNotifier:
-    def __init__(self) -> None:
-        self.notices: list[ClaudeNotice] = []
+FIRST_ID = 500
 
-    def claude_notice(self, notice: ClaudeNotice) -> None:
+
+class Delivery(Enum):
+    SENT = auto()
+    FAILED = auto()
+    HELD = auto()
+
+
+class RecordingNotifier:
+    """Telegram takes each notice at once and names ids from 500 on, refuses each, or holds it until `release`."""
+
+    def __init__(self, delivery: Delivery = Delivery.SENT) -> None:
+        self.notices: list[ClaudeNotice] = []
+        self.deleted: list[int] = []
+        self.edits: list[tuple[int, str]] = []
+        self.delivery = delivery
+        self._held: list[Callable[[int | None], None]] = []
+        self._ids = itertools.count(FIRST_ID)
+
+    def claude_notice(self, notice: ClaudeNotice, on_sent: Callable[[int | None], None] | None = None) -> None:
         self.notices.append(notice)
+        if on_sent is None:
+            return
+        if self.delivery is Delivery.HELD:
+            self._held.append(on_sent)
+        else:
+            on_sent(next(self._ids) if self.delivery is Delivery.SENT else None)
+
+    def release(self) -> None:
+        for on_sent in self._held:
+            on_sent(next(self._ids))
+        self._held.clear()
+
+    def delete(self, message_id: int) -> None:
+        self.deleted.append(message_id)
+
+    def edit(self, message_id: int, text: str) -> None:
+        self.edits.append((message_id, text))
 
 
 class Clock:
@@ -54,10 +91,17 @@ def expire(queue: RequestQueue, clock: Clock) -> None:
     queue.sweep()
 
 
+FAILURE_TEXT = "Request expired with no answer: dev box asked to read DB_PASSWORD and API_TOKEN."
+
+
 @pytest.mark.spec("docs/service.md")
-@pytest.mark.parametrize("notify", [{"presence": "away"}, {"presence": "unknown"}, {}, {"presence": "present"}])
-def test_should_post_a_wait_notice_at_once_when_the_hint_says_the_owner_is_away_or_unknown(queue, notifier, notify):
-    request_id = queue.create(payload(notify=notify))
+@pytest.mark.parametrize("notify", [{"presence": "away"}, {"presence": "unknown"}, {"presence": "computer"},
+                                    {"presence": "phone"}, {}, {"presence": "present"}, None, "away", 7])
+def test_should_post_a_wait_notice_at_once_whatever_the_presence_or_the_client(queue, notifier, notify):
+    body = payload(notify=notify)
+    if notify is None:
+        del body["notify"]
+    request_id = queue.create(body)
 
     wait, = notifier.notices
     assert wait.kind is NoticeKind.KEYGUARD_WAIT
@@ -66,64 +110,87 @@ def test_should_post_a_wait_notice_at_once_when_the_hint_says_the_owner_is_away_
 
 
 @pytest.mark.spec("docs/service.md")
-@pytest.mark.parametrize("notify", [None, "away", ["away"], 7])
-def test_should_post_no_wait_notice_for_an_old_client_that_sends_no_hint_but_still_one_failure_line(
-        queue, notifier, clock, notify):
-    body = payload()
-    del body["notify"]
-    queue.create(body if notify is None else payload(notify=notify))
+def test_should_delete_the_wait_notice_once_the_request_is_answered(queue, notifier, clock):
+    queue.respond(queue.create(payload()), "sealed")
 
     expire(queue, clock)
-    expire(queue, clock)
 
-    failure, = notifier.notices
-    assert (failure.kind, failure.container) == (NoticeKind.KEYGUARD_FAILED, None)
+    assert (notifier.deleted, notifier.edits, len(notifier.notices)) == ([FIRST_ID], [], 1)
 
 
 @pytest.mark.spec("docs/service.md")
-@pytest.mark.parametrize("presence", ["computer", "phone"])
-def test_should_post_nothing_for_the_wait_when_the_owner_is_present(queue, notifier, presence):
-    queue.create(payload(notify={"presence": presence}))
+def test_should_delete_the_wait_notice_once_the_requester_withdraws_it(queue, notifier, clock):
+    queue.withdraw(queue.create(payload()))
 
-    assert notifier.notices == []
+    expire(queue, clock)
+
+    assert (notifier.deleted, notifier.edits, len(notifier.notices)) == ([FIRST_ID], [], 1)
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_delete_nothing_more_when_an_answered_request_is_collected_and_withdrawn(queue, notifier):
+    request_id = queue.create(payload())
+    queue.respond(request_id, "sealed")
+    queue.get(request_id)
+    queue.withdraw(request_id)
+
+    assert notifier.deleted == [FIRST_ID]
 
 
 @pytest.mark.spec("docs/service.md")
 @pytest.mark.parametrize("presence", ["computer", "phone", "away", "unknown"])
-def test_should_post_exactly_one_failure_line_when_a_request_expires_whatever_the_presence(
-        queue, notifier, clock, presence):
-    queue.create(payload(notify={"presence": presence}))
-    notifier.notices.clear()
+def test_should_turn_the_wait_notice_into_the_failure_line_once_it_expires(queue, notifier, clock, presence):
+    queue.create(payload(notify={"presence": presence, "container": "box-1"}))
 
     expire(queue, clock)
     expire(queue, clock)
 
-    failure, = notifier.notices
-    assert failure.kind is NoticeKind.KEYGUARD_FAILED
-    assert failure.text == "Request expired with no answer: dev box asked to read DB_PASSWORD and API_TOKEN."
+    (message_id, text), = notifier.edits
+    assert message_id == FIRST_ID
+    assert FAILURE_TEXT in text and "Approve in browser" not in text
+    assert (len(notifier.notices), notifier.deleted) == (1, [])
 
 
 @pytest.mark.spec("docs/service.md")
-def test_should_post_no_failure_line_for_an_approval_or_an_owner_who_cancelled(queue, notifier, clock):
-    approved, cancelled = queue.create(payload()), queue.create(payload())
-    queue.respond(approved, "sealed")
-    queue.get(approved)
-    queue.withdraw(cancelled)
-    notifier.notices.clear()
+def test_should_post_the_failure_line_when_the_wait_notice_never_reached_the_chat(clock):
+    notifier = RecordingNotifier(Delivery.FAILED)
+    queue = RequestQueue(ttl_seconds=TTL, now=clock, events=KeyguardAnnouncer(notifier, {"devbox": "dev box"}))
+    closed = queue.create(payload())
+    queue.respond(closed, "sealed")
+    queue.create(payload())
 
     expire(queue, clock)
 
-    assert notifier.notices == []
+    assert [notice.kind for notice in notifier.notices] == [NoticeKind.KEYGUARD_WAIT, NoticeKind.KEYGUARD_WAIT,
+                                                            NoticeKind.KEYGUARD_FAILED]
+    assert notifier.notices[-1].text == FAILURE_TEXT
+    assert (notifier.deleted, notifier.edits) == ([], [])
 
 
 @pytest.mark.spec("docs/service.md")
-def test_should_post_no_failure_line_for_an_answered_request_that_nobody_collected(queue, notifier, clock):
+def test_should_delete_a_wait_notice_that_reached_the_chat_after_its_answer(clock):
+    notifier = RecordingNotifier(Delivery.HELD)
+    queue = RequestQueue(ttl_seconds=TTL, now=clock, events=KeyguardAnnouncer(notifier, {"devbox": "dev box"}))
     queue.respond(queue.create(payload()), "sealed")
-    notifier.notices.clear()
+    assert notifier.deleted == []
 
+    notifier.release()
+
+    assert notifier.deleted == [FIRST_ID]
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_edit_a_wait_notice_that_reached_the_chat_after_its_expiry(clock):
+    notifier = RecordingNotifier(Delivery.HELD)
+    queue = RequestQueue(ttl_seconds=TTL, now=clock, events=KeyguardAnnouncer(notifier, {"devbox": "dev box"}))
+    queue.create(payload())
     expire(queue, clock)
+    assert notifier.edits == []
 
-    assert notifier.notices == []
+    notifier.release()
+
+    (message_id, text), = notifier.edits
+    assert message_id == FIRST_ID and FAILURE_TEXT in text
 
 
 @pytest.mark.spec("docs/service.md")
@@ -153,7 +220,7 @@ def test_should_name_the_variables_but_never_a_value_in_either_notice(queue, not
     queue.create(payload(vars=["TELEGRAM_BOT_WEB_TERMINAL_AUTOMATION_TOKEN"], op="set", value="c2VhbGVk"))
     expire(queue, clock)
 
-    texts = [message for notice in notifier.notices for message in notice_messages(notice)]
+    texts = [*notice_messages(notifier.notices[0]), *(text for _message_id, text in notifier.edits)]
 
     assert len(texts) == 2
     assert all("set TELEGRAM_BOT_WEB_TERMINAL_AUTOMATION_TOKEN." in text for text in texts)
@@ -226,7 +293,7 @@ def test_should_write_the_failure_line_with_its_mark_first(queue, notifier, cloc
     queue.create(payload(notify={"presence": "computer", "container": "box-1"}))
     expire(queue, clock)
 
-    message, = notice_messages(notifier.notices[0])
+    (_message_id, message), = notifier.edits
 
     assert message.splitlines() == [
         f"{FAILED_MARK} Request expired with no answer: dev box asked to read DB_PASSWORD and API_TOKEN.", "",
@@ -237,9 +304,7 @@ def test_should_write_the_failure_line_with_its_mark_first(queue, notifier, cloc
 def test_should_write_a_notice_of_a_requester_without_a_session_as_one_line(queue, notifier, clock):
     queue.create(payload(notify={"presence": "computer"}, session=None, title=None))
     expire(queue, clock)
-    notice, = notifier.notices
-    notice = ClaudeNotice(notice.session, None, notice.text, notice.origin, notice.kind)
 
-    message, = notice_messages(notice)
+    (_message_id, message), = notifier.edits
 
     assert message == f"{FAILED_MARK} Request expired with no answer: dev box asked to read DB_PASSWORD and API_TOKEN."

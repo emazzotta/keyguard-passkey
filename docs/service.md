@@ -95,6 +95,7 @@ Another proxy needs the same behaviour, and `KEYGUARD_PASSKEY_IDENTITY_HEADER` s
 | `KEYGUARD_PASSKEY_FRAME_ANCESTORS` | The web terminals that may show `/approve` in a frame, as space-separated origins of the `TERMINAL_URL` form | off: no page may sit in a frame |
 | `KEYGUARD_PASSKEY_PUBLIC_URL` | The origin where your phone reaches the service, `https://host` with an optional port and no path: a wait notice ends with a link to `<origin>/approve?id=<id>` | off: no link |
 | `KEYGUARD_PASSKEY_SPOKEN_ANSWER_URL`, `UNLOCK_TELEGRAM_BOT_SPOKEN_ANSWER_TOKEN` | Hand each answer to mazzotta-bot at this `http(s)://host[:port][/path]` URL, with the token that both services share under this one name ([Spoken Answers](#spoken-answers)) | off |
+| `KEYGUARD_PASSKEY_SESSION_MESSAGES_URL` | Tell mazzotta-bot at this URL, with the same token, the ids of the messages sent for each session ([Session Messages](#session-messages)) | off |
 | `KEYGUARD_PASSKEY_TOKEN_LABEL`, `KEYGUARD_PASSKEY_IDENTITY_LABEL` | How a notice names a caller with the token or with the header | `token client`, `signed-in device` |
 
 `serve` prints the settings it runs with, without the secrets.
@@ -241,21 +242,23 @@ sequenceDiagram
 - The body is `{"session", "text", "presence", "seen", "reply_to", "title"}`: the session's UUID, the text as the messages carry it (redacted and cut like them), the presence (`unknown` when the notice named none), `seen` or `null`, the id of the first message that Telegram took, and the title as the marker shows it, before HTML escaping, or `null`. The bot puts the title into the marker that captions the voice.
 - It waits 10 seconds for the bot. Any failure is one line, such as `spoken answer: not sent (HTTP 401)`, without the text or the token. It never retries.
 
+### Session Messages
+
+With `KEYGUARD_PASSKEY_SESSION_MESSAGES_URL` and `UNLOCK_TELEGRAM_BOT_SPOKEN_ANSWER_TOKEN` set, the service posts `{"session", "message_ids"}` to mazzotta-bot after each notice that names a session and that Telegram took: the first 8 characters of the session and the ids of every message Telegram took for it. The bot deletes them with the rest of the session's messages once the session ended (its UC-021). It waits 10 seconds, logs a failure as `session messages: not sent (HTTP 401)` and never retries. Without both, `serve` says `session messages off`.
+
 ## Keyguard Notices
 
-The service tells the same Telegram chat what became of an unlock request when you may not have seen it. It writes these notices with the marks, the marker and the container label of a ping, but they have no `Claude on ...` heading: the message opens with its mark.
+The service tells the same Telegram chat about each unlock request while it is open, whatever the presence. It writes these notices with the marks, the marker and the container label of a ping, but they have no `Claude on ...` heading: the message opens with its mark.
 
 | What happens to a request | The chat gets |
 |---|---|
-| It opens with a hint that says `away` or `unknown` | One wait notice, at once |
-| It opens with a hint that says `computer` or `phone` | Nothing |
-| It opens with no hint, from an old client | No wait notice: the service cannot tell where you are, and a notice for each request would be noise |
-| It gets an answer, approved or refused | Nothing: the page seals both, so the service cannot tell them apart |
-| The requester cancels it (`DELETE /r/<id>`) | Nothing |
-| It expires with no answer, whatever the presence | One `❌🔐` line |
-| The service restarts while it is open | Nothing: the service keeps requests in memory only |
+| It opens, with a hint or without one | One wait notice, at once |
+| It gets an answer, approved or refused | The wait notice is deleted. The page seals both answers, so the service cannot tell them apart |
+| The requester cancels it (`DELETE /r/<id>`) | The wait notice is deleted |
+| It expires with no answer | The wait notice turns into the `❌🔐` line, without its link. When Telegram took no wait notice, the line comes as a new message |
+| The service restarts while it is open | Nothing: the service keeps requests in memory only, so the wait notice stays until mazzotta-bot deletes the messages of its session |
 
-The service sees an expiry in its sweep, every 15 seconds, or in the next call that purges the queue, so the line comes within about 15 seconds of the 5 minutes. An answered request that nobody collected is not an expiry.
+The service sees an expiry in its sweep, every 15 seconds, or in the next call that purges the queue, so the line comes within about 15 seconds of the 5 minutes. An answered request that nobody collected is not an expiry. An answer or expiry that comes before Telegram named the wait notice waits for that id, then deletes or edits it. A delete or edit that Telegram refuses is logged as `telegram: deleteMessage not sent (HTTP 400)`; Telegram deletes only messages younger than 48 hours.
 
 ```
 🔐 Waiting for your approval: dev box asks to read DB_PASSWORD and API_TOKEN.
@@ -289,10 +292,10 @@ The requester adds an object to the body of `POST /requests`. The signature does
 
 | Field | Value |
 |---|---|
-| `presence` | `computer`, `phone`, `away` or `unknown`. A missing or other value counts as `unknown`, and `unknown` counts as `away` |
+| `presence` | `computer`, `phone`, `away` or `unknown`. A missing or other value counts as `unknown`. The notices no longer use it |
 | `container` | Optional: the host label of the requester's container, 1 to 63 letters, digits or hyphens. Anything else is dropped |
 
-A wrong `notify` field never costs the request. A request with no `notify` field, or with one that is not an object, comes from an old client: it gets no wait notice, its failure line has no container, and an older service ignores the field. A hint with a missing or wrong `presence` is not that: it counts as `unknown` and posts the wait notice. A requester can claim `computer` to hide the wait notice of its own request, never the line for an expiry. The service learns the Claude session from the signed `session` field (`KEYGUARD_SESSION`, which the devbox wrapper sets). The container label comes from the requester: the client sends `KEYGUARD_CONTAINER`, and a machine that does not set it posts notices with no container.
+A wrong `notify` field never costs the request. A request with no `notify` field, or with one that is not an object, comes from an old client: its notices have no container, and an older service ignores the field. The service learns the Claude session from the signed `session` field (`KEYGUARD_SESSION`, which the devbox wrapper sets). The container label comes from the requester: the client sends `KEYGUARD_CONTAINER`, and a machine that does not set it posts notices with no container.
 
 ### Where `presence` Comes From
 

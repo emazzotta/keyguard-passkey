@@ -35,7 +35,7 @@ from .requests import (
 )
 from .settings import Settings
 from .shutdown import Background, DrainingServer, shut_down, stop_on_sigterm
-from .spoken import spoken_answer_relay
+from .spoken import session_messages_relay, spoken_answer_relay
 
 JSON_TYPE: Final = "application/json"
 SAME_ORIGIN_FETCH: Final = frozenset({"same-origin", "none"})
@@ -329,12 +329,14 @@ def describe(settings: Settings, server: ThreadingHTTPServer) -> str:
             f"request token {'on' if settings.request_token else 'off'}, "
             f"telegram {'on' if settings.telegram_token and settings.telegram_chat else 'off'}, "
             f"heartbeat {'on' if settings.heartbeat_url else 'off'}, "
-            f"spoken answers {'on' if settings.spoken_answer_url and settings.spoken_answer_token else 'off'}")
+            f"spoken answers {'on' if settings.spoken_answer_url and settings.spoken_answer_token else 'off'}, "
+            f"session messages {'on' if settings.session_messages_url and settings.spoken_answer_token else 'off'}")
 
 
 def notifier_for(settings: Settings) -> Notifier:
     spoken = spoken_answer_relay(settings.spoken_answer_url, settings.spoken_answer_token)
-    return telegram_notifier(settings.telegram_token, settings.telegram_chat, spoken)
+    ledger = session_messages_relay(settings.session_messages_url, settings.spoken_answer_token)
+    return telegram_notifier(settings.telegram_token, settings.telegram_chat, spoken, ledger)
 
 
 def serve(settings: Settings) -> None:

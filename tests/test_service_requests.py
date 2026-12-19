@@ -403,10 +403,14 @@ class RecordingEvents:
     def __init__(self) -> None:
         self.created_ids: list[str] = []
         self.expired_ids: list[str] = []
+        self.closed_ids: list[str] = []
         self.expired_requests: list[UnlockRequest] = []
 
     def created(self, request: UnlockRequest) -> None:
         self.created_ids.append(request.id)
+
+    def closed(self, request: UnlockRequest) -> None:
+        self.closed_ids.append(request.id)
 
     def expired(self, request: UnlockRequest) -> None:
         self.expired_ids.append(request.id)
@@ -486,6 +490,39 @@ def test_should_report_an_unanswered_request_once_when_it_expires():
     queue.respond(request_id, "late")
 
     assert events.expired_ids == [request_id]
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_report_a_request_closed_once_when_it_is_answered_or_withdrawn_unanswered():
+    events = RecordingEvents()
+    queue, _ = queue_with(events)
+    answered, withdrawn, gone = queue.create(payload()), queue.create(payload()), "no-such-request"
+
+    queue.respond(answered, "sealed")
+    queue.get(answered)
+    queue.withdraw(answered)
+    queue.withdraw(withdrawn)
+    queue.withdraw(withdrawn)
+    queue.respond(gone, "x")
+    queue.withdraw(gone)
+
+    assert events.closed_ids == [answered, withdrawn]
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_report_a_request_closed_after_its_answer_is_held_but_not_after_it_expired():
+    events = RecordingEvents()
+    queue, clock = queue_with(events)
+    request_id = queue.create(payload())
+
+    queue.respond(request_id, "sealed")
+    with pytest.raises(AlreadyAnswered):
+        queue.respond(request_id, "again")
+    late = queue.create(payload())
+    clock.now += TTL + 1
+    queue.respond(late, "late")
+
+    assert events.closed_ids == [request_id]
 
 
 @pytest.mark.spec("docs/service.md")

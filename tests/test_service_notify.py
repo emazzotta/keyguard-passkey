@@ -735,3 +735,86 @@ def test_should_relay_only_answers(kind):
 ])
 def test_should_read_the_message_id_from_the_answer_of_telegram_or_none(body, message_id):
     assert message_id_of(body) == message_id
+
+
+class RecordingLedger:
+    def __init__(self) -> None:
+        self.noted: list[tuple[str, list[int]]] = []
+
+    def note(self, session: str, message_ids: list[int]) -> None:
+        self.noted.append((session, message_ids))
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_note_every_message_telegram_took_under_the_short_session():
+    ledger = RecordingLedger()
+
+    TelegramNotifier(TOKEN, CHAT, send=numbered_send([]), spawn=run_inline, ledger=ledger).claude_notice(
+        parse_notice(answer(text=paragraphs(4)), ORIGIN))
+
+    assert ledger.noted == [(SESSION[:8], [501, 502])]
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_note_nothing_for_a_notice_without_a_session_or_without_a_message_taken():
+    ledger = RecordingLedger()
+
+    def refuse(request: urllib.request.Request) -> int:
+        raise urllib.error.URLError("down")
+
+    with redirect_stderr(io.StringIO()):
+        TelegramNotifier(TOKEN, CHAT, send=refuse, spawn=run_inline, ledger=ledger).claude_notice(
+            parse_notice(notice(), ORIGIN))
+    TelegramNotifier(TOKEN, CHAT, send=numbered_send([]), spawn=run_inline, ledger=ledger).claude_notice(
+        ClaudeNotice(None, None, "Request expired.", ORIGIN, NoticeKind.KEYGUARD_FAILED))
+
+    assert ledger.noted == []
+
+
+@pytest.mark.spec("docs/service.md")
+@pytest.mark.parametrize(("result", "expected"), [(501, 501), (None, None)])
+def test_should_tell_the_sender_the_first_message_id_or_none(result, expected):
+    told: list[int | None] = []
+
+    TelegramNotifier(TOKEN, CHAT, send=lambda request: result, spawn=run_inline).claude_notice(
+        parse_notice(notice(), ORIGIN), told.append)
+
+    assert told == [expected]
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_delete_and_edit_a_message_in_the_owners_chat():
+    requests: list[urllib.request.Request] = []
+    target = TelegramNotifier(TOKEN, CHAT, send=requests.append, spawn=run_inline)
+
+    target.delete(501)
+    target.edit(502, "<b>gone</b>")
+
+    assert [request.full_url.rsplit("/", 1)[1] for request in requests] == ["deleteMessage", "editMessageText"]
+    assert json.loads(requests[0].data) == {"chat_id": CHAT, "message_id": 501}
+    edited = json.loads(requests[1].data)
+    assert (edited["chat_id"], edited["message_id"], edited["text"], edited["parse_mode"]) == (
+        CHAT, 502, "<b>gone</b>", "HTML")
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_log_a_failed_delete_by_its_method_without_the_token():
+    def refuse(request: urllib.request.Request) -> int:
+        raise urllib.error.HTTPError(request.full_url, 400, "Bad Request", {}, None)
+
+    with redirect_stderr(io.StringIO()) as stderr:
+        TelegramNotifier(TOKEN, CHAT, send=refuse, spawn=run_inline).delete(501)
+
+    assert stderr.getvalue() == "telegram: deleteMessage not sent (HTTP 400)\n"
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_tell_the_sender_none_when_telegram_is_off():
+    told: list[int | None] = []
+    disabled = DisabledNotifier()
+
+    disabled.claude_notice(parse_notice(notice(), ORIGIN), told.append)
+    disabled.delete(1)
+    disabled.edit(1, "x")
+
+    assert told == [None]

@@ -72,6 +72,7 @@ NOTICE_MARKS: Final = {NoticeKind.FINISHED: "\U0001f4ac", NoticeKind.PROMPT: "\u
 
 Send = Callable[[urllib.request.Request], object]
 Spawn = Callable[..., None]
+OnSent = Callable[[Union[int, None]], None]
 
 
 def _post(request: urllib.request.Request) -> int | None:
@@ -284,52 +285,86 @@ def describe_failure(error: Exception) -> str:
 
 
 class Notifier(Protocol):
-    def claude_notice(self, notice: ClaudeNotice) -> None: ...
+    def claude_notice(self, notice: ClaudeNotice, on_sent: OnSent | None = None) -> None: ...
+
+    def delete(self, message_id: int) -> None: ...
+
+    def edit(self, message_id: int, text: str) -> None: ...
 
 
 class Relay(Protocol):
     def relay(self, notice: ClaudeNotice, reply_to: int) -> None: ...
 
 
+class Ledger(Protocol):
+    def note(self, session: str, message_ids: list[int]) -> None: ...
+
+
 class TelegramNotifier:
     def __init__(self, token: str, chat_id: str, send: Send = _post, spawn: Spawn = _in_background,
-                 spoken: Relay | None = None) -> None:
+                 spoken: Relay | None = None, ledger: Ledger | None = None) -> None:
         self._token = token
         self._chat_id = chat_id
         self._send = send
         self._spawn = spawn
         self._spoken = spoken
+        self._ledger = ledger
 
-    def claude_notice(self, notice: ClaudeNotice) -> None:
-        self._spawn(self._deliver_all, notice, notice_messages(notice))
+    def claude_notice(self, notice: ClaudeNotice, on_sent: OnSent | None = None) -> None:
+        """`on_sent` gets the id of the first message that Telegram took, or None, on the sending thread."""
+        self._spawn(self._deliver_all, notice, notice_messages(notice), on_sent)
 
-    def _deliver_all(self, notice: ClaudeNotice, messages: list[str]) -> None:
+    def delete(self, message_id: int) -> None:
+        self._spawn(self._call, "deleteMessage", {"message_id": message_id})
+
+    def edit(self, message_id: int, text: str) -> None:
+        """`text` is Telegram HTML, as `notice_message` writes it."""
+        self._spawn(self._call, "editMessageText", {"message_id": message_id, "text": text, "parse_mode": PARSE_MODE,
+                                                    "link_preview_options": {"is_disabled": True}})
+
+    def _deliver_all(self, notice: ClaudeNotice, messages: list[str], on_sent: OnSent | None = None) -> None:
         sent = [self._deliver(text, f" {number} of {len(messages)}" if len(messages) > 1 else "")
                 for number, text in enumerate(messages, start=1)]
-        first = next((message_id for message_id in sent if message_id is not None), None)
+        taken = [message_id for message_id in sent if message_id is not None]
+        first = taken[0] if taken else None
+        if on_sent is not None:
+            on_sent(first)
+        if self._ledger and notice.session and taken:
+            self._ledger.note(notice.session[:SHORT_SESSION_LENGTH], taken)
         if self._spoken and notice.kind is NoticeKind.ANSWER and first is not None:
             self._spoken.relay(notice, first)
 
     def _deliver(self, text: str, position: str) -> int | None:
-        body = json.dumps({"chat_id": self._chat_id, "text": text, "parse_mode": PARSE_MODE,
-                           "link_preview_options": {"is_disabled": True}}).encode()
-        request = urllib.request.Request(f"{API_BASE}/bot{self._token}/sendMessage", data=body,
+        message_id = self._call("sendMessage", {"text": text, "parse_mode": PARSE_MODE,
+                                                "link_preview_options": {"is_disabled": True}}, f"message{position}")
+        return message_id if is_whole_number(message_id) else None
+
+    def _call(self, method: str, fields: dict[str, object], what: str = "") -> object:
+        body = json.dumps({"chat_id": self._chat_id, **fields}).encode()
+        request = urllib.request.Request(f"{API_BASE}/bot{self._token}/{method}", data=body,
                                          headers={"Content-Type": "application/json"})
         try:
-            message_id = self._send(request)
+            return self._send(request)
         except (OSError, ValueError) as error:
-            print(f"telegram: message{position} not sent ({describe_failure(error)})", file=sys.stderr, flush=True)
+            print(f"telegram: {what or method} not sent ({describe_failure(error)})", file=sys.stderr, flush=True)
             return None
-        return message_id if is_whole_number(message_id) else None
 
 
 class DisabledNotifier:
-    def claude_notice(self, notice: ClaudeNotice) -> None:
+    def claude_notice(self, notice: ClaudeNotice, on_sent: OnSent | None = None) -> None:
+        if on_sent is not None:
+            on_sent(None)
+
+    def delete(self, message_id: int) -> None:
+        pass
+
+    def edit(self, message_id: int, text: str) -> None:
         pass
 
 
 AnyNotifier = Union[TelegramNotifier, DisabledNotifier]
 
 
-def telegram_notifier(token: str, chat_id: str, spoken: Relay | None = None) -> AnyNotifier:
-    return TelegramNotifier(token, chat_id, spoken=spoken) if token and chat_id else DisabledNotifier()
+def telegram_notifier(token: str, chat_id: str, spoken: Relay | None = None,
+                      ledger: Ledger | None = None) -> AnyNotifier:
+    return TelegramNotifier(token, chat_id, spoken=spoken, ledger=ledger) if token and chat_id else DisabledNotifier()

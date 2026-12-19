@@ -47,6 +47,7 @@ def test_should_read_every_setting_from_its_variable():
         "KEYGUARD_PASSKEY_FRAME_ANCESTORS": " https://terminal.example  https://mac.example.ts.net:8121/ ",
         "KEYGUARD_PASSKEY_PUBLIC_URL": "https://unlock.example.ts.net/",
         "KEYGUARD_PASSKEY_SPOKEN_ANSWER_URL": "http://telegram-bot.telegram-bot:8080/spoken-answer",
+        "KEYGUARD_PASSKEY_SESSION_MESSAGES_URL": "http://telegram-bot.telegram-bot:8080/session-messages",
         SPOKEN_ANSWER_TOKEN_VARIABLE: " spoken ",
     }
 
@@ -57,7 +58,8 @@ def test_should_read_every_setting_from_its_variable():
         identity_label="Mac", telegram_token="bot", telegram_chat="42", heartbeat_url="https://monitor.example/push",
         terminal_url="https://terminal.example.ts.net:8443",
         frame_ancestors=("https://terminal.example", "https://mac.example.ts.net:8121"), public_url="https://unlock.example.ts.net",
-        spoken_answer_url="http://telegram-bot.telegram-bot:8080/spoken-answer", spoken_answer_token="spoken")
+        spoken_answer_url="http://telegram-bot.telegram-bot:8080/spoken-answer", spoken_answer_token="spoken",
+        session_messages_url="http://telegram-bot.telegram-bot:8080/session-messages")
 
 
 @pytest.mark.spec("docs/service.md")

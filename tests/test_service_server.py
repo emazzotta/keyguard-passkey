@@ -7,6 +7,7 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from http import HTTPStatus
 from pathlib import Path
 
@@ -54,12 +55,27 @@ class FakePages:
         return self.pages.get(route)
 
 
+FIRST_MESSAGE_ID = 900
+
+
 class RecordingNotifier:
+    """Telegram takes each notice at once, naming ids from 900 on."""
+
     def __init__(self) -> None:
         self.notices: list[ClaudeNotice] = []
+        self.deleted: list[int] = []
+        self.edits: list[tuple[int, str]] = []
 
-    def claude_notice(self, notice: ClaudeNotice) -> None:
+    def claude_notice(self, notice: ClaudeNotice, on_sent: Callable[[int | None], None] | None = None) -> None:
         self.notices.append(notice)
+        if on_sent is not None:
+            on_sent(FIRST_MESSAGE_ID + len(self.notices) - 1)
+
+    def delete(self, message_id: int) -> None:
+        self.deleted.append(message_id)
+
+    def edit(self, message_id: int, text: str) -> None:
+        self.edits.append((message_id, text))
 
 
 class Running:
@@ -586,26 +602,18 @@ def test_should_post_a_wait_notice_with_the_approve_link_for_a_request_while_the
 
 
 @pytest.mark.spec("docs/service.md")
-@pytest.mark.parametrize("presence", ["computer", "phone"])
-def test_should_post_no_wait_notice_while_the_owner_is_present(notified, presence):
+@pytest.mark.parametrize("notify", [{"presence": "computer"}, {"presence": "phone"}, None])
+def test_should_post_a_wait_notice_while_the_owner_is_present_or_the_client_sends_no_hint(notified, notify):
     served, notifier = notified
 
-    served.create(notify={"presence": presence})
+    served.create(session="4a015f0f", **({} if notify is None else {"notify": notify}))
 
-    assert notifier.notices == []
+    wait, = notifier.notices
+    assert wait.kind is NoticeKind.KEYGUARD_WAIT
 
 
 @pytest.mark.spec("docs/service.md")
-def test_should_post_no_wait_notice_for_a_request_from_a_client_that_sends_no_hint(notified):
-    served, notifier = notified
-
-    served.create(session="4a015f0f")
-
-    assert notifier.notices == []
-
-
-@pytest.mark.spec("docs/service.md")
-def test_should_post_one_failure_line_for_a_request_from_a_client_that_sends_no_hint(timed):
+def test_should_turn_the_wait_notice_into_one_failure_line_for_a_client_that_sends_no_hint(timed):
     served, notifier, clock, queue = timed
     served.create(session="4a015f0f")
 
@@ -613,8 +621,10 @@ def test_should_post_one_failure_line_for_a_request_from_a_client_that_sends_no_
     queue.sweep()
     queue.sweep()
 
-    failure, = notifier.notices
-    assert (failure.kind, failure.session, failure.container) == (NoticeKind.KEYGUARD_FAILED, "4a015f0f", None)
+    (message_id, text), = notifier.edits
+    assert message_id == FIRST_MESSAGE_ID
+    assert text.endswith("[session 4a015f0f]") and "Approve in browser" not in text
+    assert len(notifier.notices) == 1
 
 
 @pytest.mark.spec("docs/service.md")
@@ -631,18 +641,19 @@ def test_should_keep_the_hint_off_the_views_of_a_request(notified):
 
 @pytest.mark.spec("docs/service.md")
 @pytest.mark.parametrize("presence", ["computer", "phone", "away", "unknown"])
-def test_should_post_one_failure_line_when_a_request_expires_whatever_the_presence(timed, presence):
+def test_should_turn_the_wait_notice_into_one_failure_line_when_a_request_expires_whatever_the_presence(
+        timed, presence):
     served, notifier, clock, queue = timed
     served.create(notify={"presence": presence, "container": "box-1"}, session="4a015f0f")
-    notifier.notices.clear()
 
     clock.pass_the_time_to_expiry()
     queue.sweep()
     queue.sweep()
 
-    failure, = notifier.notices
-    assert (failure.kind, failure.session, failure.container) == (NoticeKind.KEYGUARD_FAILED, "4a015f0f", "box-1")
-    assert failure.link is None
+    (message_id, text), = notifier.edits
+    assert message_id == FIRST_MESSAGE_ID
+    assert text.splitlines()[-2:] == ["box-1", "[session 4a015f0f]"]
+    assert "Request expired with no answer" in text and "Approve in browser" not in text
 
 
 @pytest.mark.spec("docs/service.md")
@@ -654,7 +665,7 @@ def test_should_post_the_failure_line_when_a_request_is_read_after_it_expired_in
     status = served.status(f"/r/{request_id}", headers=BEARER)
 
     assert status == HTTPStatus.NOT_FOUND
-    assert [notice.kind for notice in notifier.notices] == [NoticeKind.KEYGUARD_FAILED]
+    assert [message_id for message_id, _ in notifier.edits] == [FIRST_MESSAGE_ID]
 
 
 @pytest.mark.spec("docs/service.md")
@@ -670,7 +681,7 @@ def test_should_post_the_failure_line_once_for_a_client_that_waited_the_whole_ti
     clock.advance(service.SWEEP_INTERVAL_SECONDS)
     queue.sweep()
 
-    assert [notice.kind for notice in notifier.notices] == [NoticeKind.KEYGUARD_FAILED]
+    assert [message_id for message_id, _ in notifier.edits] == [FIRST_MESSAGE_ID]
 
 
 @pytest.mark.spec("docs/service.md")
@@ -685,7 +696,7 @@ def test_should_post_no_failure_line_for_an_answer_whether_it_approves_or_refuse
     clock.pass_the_time_to_expiry()
     queue.sweep()
 
-    assert notifier.notices == []
+    assert (notifier.notices, notifier.edits, notifier.deleted) == ([], [], [FIRST_MESSAGE_ID, FIRST_MESSAGE_ID + 1])
 
 
 @pytest.mark.spec("docs/service.md")
@@ -699,7 +710,7 @@ def test_should_post_no_failure_line_when_the_requester_cancels(timed):
     queue.sweep()
 
     assert status == HTTPStatus.NO_CONTENT
-    assert notifier.notices == []
+    assert (notifier.notices, notifier.edits, notifier.deleted) == ([], [], [FIRST_MESSAGE_ID])
 
 
 @pytest.mark.spec("docs/service.md")
@@ -840,7 +851,7 @@ def test_should_describe_its_settings_without_their_secrets(tmp_path):
     finally:
         served.server_close()
 
-    assert "request token on, telegram on, heartbeat on, spoken answers on" in line
+    assert "request token on, telegram on, heartbeat on, spoken answers on, session messages off" in line
     assert not any(secret in line for secret in (REQUEST_TOKEN, "bot-secret", "push/secret", "spoken-secret"))
 
 
@@ -854,7 +865,7 @@ def test_should_describe_spoken_answers_as_off_without_both_url_and_token(tmp_pa
     finally:
         served.server_close()
 
-    assert line.endswith("spoken answers off")
+    assert line.endswith("spoken answers off, session messages off")
 
 
 class CountingQueue:

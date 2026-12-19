@@ -10,9 +10,16 @@ import pytest
 
 from keyguard_passkey.service.notify import ClaudeNotice, NoticeKind
 from keyguard_passkey.service.presence import Presence
-from keyguard_passkey.service.spoken import RELAY_TIMEOUT_SECONDS, SpokenAnswerRelay, spoken_answer_relay
+from keyguard_passkey.service.spoken import (
+    RELAY_TIMEOUT_SECONDS,
+    SessionMessagesRelay,
+    SpokenAnswerRelay,
+    session_messages_relay,
+    spoken_answer_relay,
+)
 
 URL = "http://telegram-bot.telegram-bot:8080/spoken-answer"
+MESSAGES_URL = "http://telegram-bot.telegram-bot:8080/session-messages"
 TOKEN = "spoken-answer-test-token"
 SESSION = "4a015f0f-199b-4270-9c06-fecc5d85b976"
 TEXT = "ZEBRA-QUILL-7731 is what the answer says."
@@ -95,3 +102,38 @@ def test_should_build_no_relay_without_both_url_and_token(url, token):
 @pytest.mark.spec("docs/service.md")
 def test_should_build_a_relay_from_url_and_token():
     assert spoken_answer_relay(URL, TOKEN) == SpokenAnswerRelay(URL, TOKEN)
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_post_the_message_ids_of_a_session_to_the_bot_with_the_shared_token():
+    sent: list[urllib.request.Request] = []
+
+    SessionMessagesRelay(MESSAGES_URL, TOKEN, send=sent.append).note("4a015f0f", [501, 502])
+
+    [request] = sent
+    assert (request.full_url, request.get_method()) == (MESSAGES_URL, "POST")
+    assert request.get_header("Authorization") == f"Bearer {TOKEN}"
+    assert json.loads(request.data) == {"session": "4a015f0f", "message_ids": [501, 502]}
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_log_one_line_without_the_token_when_the_bot_cannot_take_the_ids():
+    def fail(request: urllib.request.Request) -> None:
+        raise urllib.error.HTTPError(MESSAGES_URL, 401, "Unauthorized", {}, io.BytesIO())
+    stderr = io.StringIO()
+
+    with redirect_stderr(stderr):
+        SessionMessagesRelay(MESSAGES_URL, TOKEN, send=fail).note("4a015f0f", [501])
+
+    assert stderr.getvalue() == "session messages: not sent (HTTP 401)\n"
+
+
+@pytest.mark.spec("docs/service.md")
+@pytest.mark.parametrize(("url", "token"), [("", ""), (MESSAGES_URL, ""), ("", TOKEN)])
+def test_should_build_no_session_messages_relay_without_both_url_and_token(url, token):
+    assert session_messages_relay(url, token) is None
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_build_a_session_messages_relay_from_url_and_token():
+    assert session_messages_relay(MESSAGES_URL, TOKEN) == SessionMessagesRelay(MESSAGES_URL, TOKEN)

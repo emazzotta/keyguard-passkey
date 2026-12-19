@@ -54,6 +54,7 @@ class Settings:
     public_url: str = ""
     spoken_answer_url: str = ""
     spoken_answer_token: str = ""
+    session_messages_url: str = ""
 
     def public_config(self) -> dict[str, object]:
         return {"requesters": {requester.id: {"label": requester.label} for requester in self.requesters}}
@@ -136,4 +137,5 @@ def settings_from_env(env: Mapping[str, str], store: Path) -> Settings:
         public_url=parse_origin(_setting(env, "PUBLIC_URL"), "PUBLIC_URL"),
         spoken_answer_url=parse_service_url(_setting(env, "SPOKEN_ANSWER_URL"), "SPOKEN_ANSWER_URL"),
         spoken_answer_token=env.get(SPOKEN_ANSWER_TOKEN_VARIABLE, "").strip(),
+        session_messages_url=parse_service_url(_setting(env, "SESSION_MESSAGES_URL"), "SESSION_MESSAGES_URL"),
     )

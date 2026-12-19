@@ -166,15 +166,21 @@ def is_display_title(title: str) -> bool:
 
 
 class RequestEvents(Protocol):
-    """What the queue reports, outside its lock: a new request, and one that expired with no answer."""
+    """What the queue reports, outside its lock: a new request, one that got its answer or was withdrawn, and one that
+    expired with no answer."""
 
     def created(self, request: UnlockRequest) -> None: ...
+
+    def closed(self, request: UnlockRequest) -> None: ...
 
     def expired(self, request: UnlockRequest) -> None: ...
 
 
 class NoEvents:
     def created(self, request: UnlockRequest) -> None:
+        pass
+
+    def closed(self, request: UnlockRequest) -> None:
         pass
 
     def expired(self, request: UnlockRequest) -> None:
@@ -235,11 +241,17 @@ class RequestQueue:
             if request.response is not None:
                 raise AlreadyAnswered(request_id)
             request.response = response
-            return True
+        self._tell(self._events.closed, request)
+        return True
 
     def withdraw(self, request_id: str) -> bool:
         with self._lock:
-            return self._requests.pop(request_id, None) is not None
+            request = self._requests.pop(request_id, None)
+        if request is None:
+            return False
+        if request.response is None:
+            self._tell(self._events.closed, request)
+        return True
 
     def sweep(self) -> None:
         with self._exclusive():
