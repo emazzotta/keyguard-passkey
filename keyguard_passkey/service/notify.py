@@ -323,12 +323,16 @@ class TelegramNotifier:
                                                     "link_preview_options": {"is_disabled": True}})
 
     def _deliver_all(self, notice: ClaudeNotice, messages: list[str], on_sent: OnSent | None = None) -> None:
-        sent = [self._deliver(text, f" {number} of {len(messages)}" if len(messages) > 1 else "")
-                for number, text in enumerate(messages, start=1)]
-        taken = [message_id for message_id in sent if message_id is not None]
+        taken: list[int] = []
+        try:
+            for number, text in enumerate(messages, start=1):
+                message_id = self._deliver(text, f" {number} of {len(messages)}" if len(messages) > 1 else "")
+                if message_id is not None:
+                    taken.append(message_id)
+        finally:
+            if on_sent is not None:
+                on_sent(taken[0] if taken else None)
         first = taken[0] if taken else None
-        if on_sent is not None:
-            on_sent(first)
         if self._ledger and notice.session and taken:
             self._ledger.note(notice.session[:SHORT_SESSION_LENGTH], taken)
         if self._spoken and notice.kind is NoticeKind.ANSWER and first is not None:

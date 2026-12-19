@@ -818,3 +818,17 @@ def test_should_tell_the_sender_none_when_telegram_is_off():
     disabled.edit(1, "x")
 
     assert told == [None]
+
+
+@pytest.mark.spec("docs/service.md")
+def test_should_still_tell_the_sender_when_sending_breaks_unexpectedly():
+    told: list[int | None] = []
+
+    def broken(request: urllib.request.Request) -> int:
+        raise RuntimeError("bug")
+
+    with pytest.raises(RuntimeError):
+        TelegramNotifier(TOKEN, CHAT, send=broken, spawn=run_inline).claude_notice(
+            parse_notice(notice(), ORIGIN), told.append)
+
+    assert told == [None]
