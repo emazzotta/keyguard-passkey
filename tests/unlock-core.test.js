@@ -235,7 +235,7 @@ describe('reading values', () => {
 
   /** @useCase docs/service.md */
   test('should seal the response to the ephemeral key', async () => {
-    const ephemeral = await age.generateIdentity()
+    const ephemeral = await age.generateX25519Identity()
     const sealed = await core.sealResponse(V.expected, await age.identityToRecipient(ephemeral))
     const decrypter = new age.Decrypter()
     decrypter.addIdentity(ephemeral)
@@ -291,12 +291,24 @@ describe('store format', () => {
 
   /** @useCase docs/service.md */
   test('should seal a new index that the store key reads back', async () => {
-    const identity = await age.generateIdentity()
+    const identity = await age.generateX25519Identity()
     const fresh = core.newIndex(await age.identityToRecipient(identity))
 
     const reread = await core.readIndex(core.b64decode(await core.sealIndex(fresh)), identity)
 
     expect(reread).toEqual(fresh)
+  })
+
+  /** @useCase docs/service.md */
+  test('should seal to a new store key beside the recipients the store has', async () => {
+    const added = await age.generateX25519Identity()
+    const { recipients } = index
+    const high = [...recipients.tiers.high, await age.identityToRecipient(added)]
+    const joined = { ...index, recipients: { ...recipients, tiers: { ...recipients.tiers, high } } }
+
+    const sealed = core.b64decode(await core.sealIndex(joined))
+
+    expect([await core.readIndex(sealed, added), await core.readIndex(sealed, V.remote_identity)]).toEqual([joined, joined])
   })
 })
 

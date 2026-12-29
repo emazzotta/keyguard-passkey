@@ -201,7 +201,7 @@ uv run --locked --with playwright==1.63.0 pytest tests/test_end_to_end.py
 
 ## Third-Party Code
 
-`keyguard_passkey/pages/typage.js` is a bundle of [typage](https://github.com/FiloSottile/typage) 0.3.1 (BSD-3-Clause) and of its dependencies from the noble and scure packages (MIT). [typage.LICENSES.txt](keyguard_passkey/pages/typage.LICENSES.txt) beside it holds each licence.
+`keyguard_passkey/pages/typage.js` is a bundle of [typage](https://github.com/FiloSottile/typage) 0.4.0 (BSD-3-Clause) and of its dependencies from the noble and scure packages (MIT). [typage.LICENSES.txt](keyguard_passkey/pages/typage.LICENSES.txt) beside it holds each licence.
 
 The bundle is the output of one command, so you can check that the file holds nothing else:
 

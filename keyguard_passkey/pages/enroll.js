@@ -52,7 +52,8 @@ const underPassphrase = async (remote, passphrase) => {
 const mint = async (device) => {
   setStatus('Creating the passkey\u2026', 'busy')
   const passkey = await age.webauthn.createCredential({ keyName: core.passkeyName(device) })
-  const remote = await age.generateIdentity()
+  // Deprecated, but a store's other recipients are X25519 keys, and typage refuses to seal to both kinds at once.
+  const remote = await age.generateX25519Identity()
   const recipient = await age.identityToRecipient(remote)
   setStatus('Wrapping the store key under the passkey and the paper passphrase\u2026', 'busy')
   const files = {

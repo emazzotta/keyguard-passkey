@@ -291,6 +291,7 @@ def test_should_open_with_the_paper_passphrase_and_keep_the_format_of_the_swift_
     assert len(salt) == 32
     assert entry == {"file": "vars/" + hashlib.sha256(salt + b"API_TOKEN").hexdigest() + ".age", "tier": "high"}
     assert len(index["recipients"]["tiers"]["high"]) == 1
+    assert opened["remote"].startswith("AGE-SECRET-KEY-1")
     if shutil.which("age") is None:
         pytest.skip("no age binary to read the secret file with")
     identity = tmp_path / "identity"

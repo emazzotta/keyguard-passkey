@@ -1,9 +1,9 @@
-typage.js is a bundle of typage 0.3.1 and of the packages that typage depends on,
+typage.js is a bundle of typage 0.4.0 and of the packages that typage depends on,
 at the versions that tools/typage/bun.lock holds. tools/build_typage.py builds it.
 The licence of each package follows.
 
 ==============================================================================
-age-encryption (typage) 0.3.1
+age-encryption (typage) 0.4.0
 BSD-3-Clause, https://github.com/FiloSottile/typage
 ==============================================================================
 
@@ -36,7 +36,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-@scure/base 2.4.0
+@scure/base 2.5.1
 MIT, https://github.com/paulmillr/scure-base
 ==============================================================================
 
@@ -63,7 +63,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-@noble/curves 2.0.1
+@noble/curves 2.5.2
 MIT, https://github.com/paulmillr/noble-curves
 ==============================================================================
 
@@ -90,7 +90,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-@noble/hashes 2.0.1
+@noble/hashes 2.5.1
 MIT, https://github.com/paulmillr/noble-hashes
 ==============================================================================
 
@@ -117,7 +117,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-@noble/ciphers 2.4.0
+@noble/ciphers 2.5.0
 MIT, https://github.com/paulmillr/noble-ciphers
 ==============================================================================
 
@@ -145,7 +145,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-@noble/post-quantum 0.5.4
+@noble/post-quantum 0.8.1
 MIT, https://github.com/paulmillr/noble-post-quantum
 ==============================================================================
 
